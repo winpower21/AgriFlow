@@ -14,7 +14,7 @@ AgriFlow bridges the gap between field operations and administrative management.
 |![Dashboard](/app-demo/Desktop/dashboard.png)|![Reports](/app-demo/Desktop/Reports.png)|
 |![Batches](/app-demo/Desktop/Batches.png)|![Batch Genealogy](/app-demo/Desktop/batch_genealogy.png)|
 |![Plantation](/app-demo/Desktop/Plantations.png)|![Plantation Details](/app-demo/Desktop/Plantation_details.png)|
-|![Transformation Details](/app-demo/Desktop/Transformation_Details.png)|![Active Transformations](/app-demo/Desktop/Active_Transformations.png)|
+|![Transformation Details](/app-demo/Desktop/Transformation_Details.png)|![Active Transformations](/app-demo/Desktop/ActiveTransformations.png)|
 |![Settings](/app-demo/Desktop/Settings1.png)|![Settings](/app-demo/Desktop/Settings2.png)|
 |||
 

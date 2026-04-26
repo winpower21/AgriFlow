@@ -6,6 +6,26 @@ AgriFlow is a professional, full-stack Agricultural Management System (Farm ERP)
 
 AgriFlow bridges the gap between field operations and administrative management. It offers real-time insights into crop cycles, inventory levels, and financial performance, integrated with live weather data to aid decision-making.
 
+## Screenshots
+### Desktop
+|||
+|------------------------------------|------------------------------------|
+|![Landing Page](/app-demo/desktop/landing_page.png)|![Login Page](/app-demo/desktop/user_login.png)|
+|![Dashboard](/app-demo/desktop/dashboard.png)|![Reports](/app-demo/desktop/Reports.png)|
+|![Batches](/app-demo/desktop/Batches.png)|![Batch Genealogy](/app-demo/desktop/batch_genealogy.png)|
+|![Plantation](/app-demo/desktop/Plantations.png)|![Plantation Details](/app-demo/desktop/Plantation_details.png)|
+|![Transformation Details](/app-demo/desktop/Transformation_Details.png)|![Active Transformations](/app-demo/desktop/Active_Transformations.png)|
+|![Settings](/app-demo/desktop/Settings1.png)|![Settings](/app-demo/desktop/Settings2.png)|
+|||
+
+### Mobile
+||||
+|------------------------------------|------------------------------------|------------------------------------|
+|![Dashboard](/app-demo/Mobile/dashboard.png)|![Login](/app-demo/Mobile/login.png)|![Sidebar](/app-demo/Mobile/sidebar.png)|
+|![Batches](/app-demo/Mobile/batches.png)|![Batch History](/app-demo/Mobile/batch_history.png)|![Batch Genealogy](/app-demo/Mobile/batch_genalogy.png)|
+|![Plantations](/app-demo/Mobile/plantations.png)|![Transformations](/app-demo/Mobile/transformations.png)|![Transformation Details](/app-demo/Mobile/transformation_details.png)|
+|![Weather](/app-demo/Mobile/weather.png)|![Reports](/app-demo/Mobile/reports1.png)|![Reports2](/app-demo/Mobile/reports2.png)|
+|![Settings](/app-demo/Mobile/settings.png)|![Dashboard Scrolled](/app-demo/Mobile/dashboard_scrolled.png)|![Reports Scrolled](/app-demo/Mobile/reports_scrolled.png)|
 ---
 
 ## ✨ Features

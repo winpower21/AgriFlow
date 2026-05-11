@@ -3,6 +3,7 @@ from typing import Optional
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
+from ..core.operation_scope import require_operation_id
 from ..models.customer import Customer
 from ..models.sales import Sale
 from ..schemas.customer import CustomerCreate
@@ -70,7 +71,7 @@ class CustomerService:
         return self.db.query(Customer).filter(Customer.phone == phone).first()
 
     def create(self, data: CustomerCreate) -> Customer:
-        customer = Customer(**data.model_dump())
+        customer = Customer(**data.model_dump(), operation_id=require_operation_id())
         self.db.add(customer)
         self.db.commit()
         self.db.refresh(customer)

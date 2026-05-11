@@ -4,6 +4,7 @@ from typing import List, Optional
 from sqlalchemy import text
 from sqlalchemy.orm import Session, joinedload
 
+from ..core.operation_scope import require_operation_id
 from ..models.batch import Batch, BatchStage
 from ..schemas.batch import BatchUpdate
 
@@ -168,19 +169,20 @@ class BatchService:
         Pydantic raises when the same object appears in both a parent's
         `children` list and a child's `parents` list.
         """
+        op_id = require_operation_id()
         sql = text("""
             WITH RECURSIVE ancestors AS (
                 SELECT b.id, b.batch_code, b.remaining_weight_kg, b.is_depleted,
                        bs.name AS stage_name, bs.is_waste
                 FROM batches b
                 LEFT JOIN batch_stages bs ON b.stage_id = bs.id
-                WHERE b.id = :batch_id
+                WHERE b.id = :batch_id AND b.operation_id = :operation_id
                 UNION ALL
                 SELECT b.id, b.batch_code, b.remaining_weight_kg, b.is_depleted,
                        bs.name AS stage_name, bs.is_waste
                 FROM batch_parents bp
                 INNER JOIN ancestors a ON bp.child_batch_id = a.id
-                INNER JOIN batches b ON bp.parent_batch_id = b.id
+                INNER JOIN batches b ON bp.parent_batch_id = b.id AND b.operation_id = :operation_id
                 LEFT JOIN batch_stages bs ON b.stage_id = bs.id
             ),
             descendants AS (
@@ -188,13 +190,13 @@ class BatchService:
                        bs.name AS stage_name, bs.is_waste
                 FROM batches b
                 LEFT JOIN batch_stages bs ON b.stage_id = bs.id
-                WHERE b.id = :batch_id
+                WHERE b.id = :batch_id AND b.operation_id = :operation_id
                 UNION ALL
                 SELECT b.id, b.batch_code, b.remaining_weight_kg, b.is_depleted,
                        bs.name AS stage_name, bs.is_waste
                 FROM batch_parents bp
                 INNER JOIN descendants d ON bp.parent_batch_id = d.id
-                INNER JOIN batches b ON bp.child_batch_id = b.id
+                INNER JOIN batches b ON bp.child_batch_id = b.id AND b.operation_id = :operation_id
                 LEFT JOIN batch_stages bs ON b.stage_id = bs.id
             ),
             edges AS (
@@ -210,7 +212,7 @@ class BatchService:
                    child_batch_id, parent_batch_id
             FROM edges
         """)
-        rows = self.db.execute(sql, {"batch_id": batch_id}).fetchall()
+        rows = self.db.execute(sql, {"batch_id": batch_id, "operation_id": op_id}).fetchall()
 
         # Flat node data — no cross-references, just raw field values.
         node_data: dict[int, dict] = {}

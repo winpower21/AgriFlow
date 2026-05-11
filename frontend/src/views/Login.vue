@@ -1,9 +1,10 @@
 <script setup>
-import { ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { ref, onMounted } from 'vue'
+import { useRouter, useRoute } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 
 const router = useRouter()
+const route = useRoute()
 const auth = useAuthStore()
 
 const email = ref('')
@@ -11,6 +12,15 @@ const password = ref('')
 const error = ref('')
 const loading = ref(false)
 const showPassword = ref(false)
+const successBanner = ref('')
+const infoBanner = ref('')
+const warningBanner = ref('')
+
+onMounted(() => {
+    if (route.query.registered === '1') successBanner.value = 'Account created! Please sign in.'
+    else if (route.query.pending === '1') infoBanner.value = 'Request submitted! Your admin will review your request before you can log in.'
+    else if (route.query.blocked === '1') warningBanner.value = route.query.reason || 'Account access is restricted.'
+})
 
 async function handleLogin() {
     error.value = ''
@@ -44,6 +54,26 @@ async function handleLogin() {
                             </RouterLink>
                             <h2 class="auth-title">Welcome back</h2>
                             <p class="auth-subtitle">Sign in to your account to continue</p>
+                        </div>
+
+                        <!-- Status Banners -->
+                        <div v-if="successBanner"
+                            class="alert alert-success-custom d-flex align-items-center gap-2 py-2 animate-fade-in mb-3"
+                            role="alert">
+                            <i class="bi bi-check-circle-fill"></i>
+                            <span class="small">{{ successBanner }}</span>
+                        </div>
+                        <div v-if="infoBanner"
+                            class="alert alert-info-custom d-flex align-items-center gap-2 py-2 animate-fade-in mb-3"
+                            role="alert">
+                            <i class="bi bi-info-circle-fill"></i>
+                            <span class="small">{{ infoBanner }}</span>
+                        </div>
+                        <div v-if="warningBanner"
+                            class="alert alert-warning-custom d-flex align-items-center gap-2 py-2 animate-fade-in mb-3"
+                            role="alert">
+                            <i class="bi bi-exclamation-triangle-fill"></i>
+                            <span class="small">{{ warningBanner }}</span>
                         </div>
 
                         <!-- Error -->
@@ -228,6 +258,27 @@ async function handleLogin() {
 }
 
 .alert-danger {
+    background: var(--sienna-faded);
+    border: 1px solid rgba(181, 105, 77, 0.2);
+    color: var(--sienna);
+    border-radius: 10px;
+}
+
+.alert-success-custom {
+    background: rgba(74, 103, 65, 0.1);
+    border: 1px solid rgba(74, 103, 65, 0.25);
+    color: var(--moss);
+    border-radius: 10px;
+}
+
+.alert-info-custom {
+    background: rgba(196, 163, 90, 0.1);
+    border: 1px solid rgba(196, 163, 90, 0.25);
+    color: #8a6f2a;
+    border-radius: 10px;
+}
+
+.alert-warning-custom {
     background: var(--sienna-faded);
     border: 1px solid rgba(181, 105, 77, 0.2);
     color: var(--sienna);

@@ -1,5 +1,6 @@
+from typing import Generic, Optional, TypeVar
+
 from pydantic import BaseModel, ConfigDict
-from typing import Generic, TypeVar, Optional
 
 T = TypeVar("T")
 
@@ -9,7 +10,7 @@ class ApiResponse(BaseModel, Generic[T]):
 
     message: Optional[str] = None
     type: Optional[str] = None
-    data: T
+    data: Optional[T]
 
 
 def success_response(data, message: str = None, type: str = "success"):

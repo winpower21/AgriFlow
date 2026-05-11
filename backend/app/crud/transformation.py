@@ -5,6 +5,7 @@ from typing import List, Optional
 from sqlalchemy import func
 from sqlalchemy.orm import Session, joinedload
 
+from ..core.operation_scope import require_operation_id
 from ..models.batch import Batch
 from ..models.consumables import ConsumableConsumption
 from ..models.expense import Expense
@@ -88,6 +89,7 @@ class TransformationService:
             from_date=data.from_date,
             to_date=None,
             notes=data.notes,
+            operation_id=require_operation_id(),
         )
         self.db.add(obj)
         self.db.commit()
@@ -265,6 +267,7 @@ class TransformationService:
             transformation_id=t_id,
             batch_id=batch_id,
             input_weight=input_weight,
+            operation_id=require_operation_id(),
         )
         self.db.add(inp)
 
@@ -327,6 +330,7 @@ class TransformationService:
         if transformation.transformation_type and transformation.transformation_type.is_root:
             plantation_id = data.plantation_id
 
+        op_id = require_operation_id()
         batch = Batch(
             batch_code=data.batch_code,
             stage_id=data.stage_id,
@@ -335,6 +339,7 @@ class TransformationService:
             plantation_id=plantation_id,
             notes=data.notes,
             is_depleted=False,
+            operation_id=op_id,
         )
         self.db.add(batch)
         self.db.flush()
@@ -343,6 +348,7 @@ class TransformationService:
             transformation_id=t_id,
             batch_id=batch.id,
             output_weight=data.output_weight,
+            operation_id=op_id,
         )
         self.db.add(out)
 
@@ -351,6 +357,7 @@ class TransformationService:
             bp = BatchParent(
                 child_batch_id=batch.id,
                 parent_batch_id=inp.batch_id,
+                operation_id=op_id,
             )
             self.db.add(bp)
 
@@ -446,6 +453,7 @@ class TransformationService:
             total_wages_payable=total_wages_payable,
             is_paid=False,
             notes=data.notes,
+            operation_id=require_operation_id(),
         )
         self.db.add(assignment)
         self.db.commit()
@@ -523,7 +531,8 @@ class TransformationService:
             category_id=labour_cat.id,
             transformation_id=t_id,
             personnel_id=tp.personnel_id,
-            description=f"Wages for {tp.personnel.name if tp.personnel else 'Unknown'}"
+            description=f"Wages for {tp.personnel.name if tp.personnel else 'Unknown'}",
+            operation_id=require_operation_id(),
         )
         self.db.add(expense)
         self.db.flush()
@@ -605,6 +614,7 @@ class TransformationService:
             fuel_cost=fuel_cost,
             consumable_consumption_id=consumption_id,
             notes=data.notes,
+            operation_id=require_operation_id(),
         )
         self.db.add(tv)
         self.db.commit()
@@ -732,6 +742,7 @@ class TransformationService:
             category_id=data.category_id,
             transformation_id=t_id,
             description=data.description,
+            operation_id=require_operation_id(),
         )
         self.db.add(expense)
         self.db.commit()
@@ -777,6 +788,7 @@ class TransformationService:
             name=data.name,
             is_root=data.is_root or False,
             description=data.description,
+            operation_id=require_operation_id(),
         )
         self.db.add(tt)
         self.db.commit()

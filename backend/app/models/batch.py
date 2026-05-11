@@ -36,6 +36,7 @@ from sqlalchemy import ForeignKey, Integer, Numeric, String, UniqueConstraint, f
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from ..database import Base
+from .mixins import OperationScopedMixin
 
 if TYPE_CHECKING:
     from .plantation import Plantation
@@ -59,7 +60,7 @@ if TYPE_CHECKING:
 #     WASTE = "WASTE"
 
 
-class BatchStage(Base):
+class BatchStage(Base, OperationScopedMixin):
     """
     Configurable processing stage definition.
 
@@ -101,7 +102,7 @@ class BatchStage(Base):
         return f"<BatchStage(id={self.id}, name='{self.name}')>"
 
 
-class BatchParent(Base):
+class BatchParent(Base, OperationScopedMixin):
     """Many-to-many genealogy: tracks parent-child batch relationships."""
 
     __tablename__ = "batch_parents"
@@ -118,7 +119,7 @@ class BatchParent(Base):
     )
 
 
-class Batch(Base):
+class Batch(Base, OperationScopedMixin):
     """
     A batch is any physical quantity of material at any stage.
 

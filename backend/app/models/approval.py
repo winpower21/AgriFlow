@@ -5,12 +5,13 @@ from sqlalchemy import ForeignKey, String, Text, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from ..database import Base
+from .mixins import OperationScopedMixin
 
 if TYPE_CHECKING:
     from .user import User
 
 
-class ApprovalRequest(Base):
+class ApprovalRequest(Base, OperationScopedMixin):
     """Batch approval requests submitted by non-admin users."""
 
     __tablename__ = "approval_requests"

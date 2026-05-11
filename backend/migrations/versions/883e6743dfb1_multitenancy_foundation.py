@@ -1,8 +1,8 @@
-"""initial schema
+"""multitenancy foundation
 
-Revision ID: a2becffc2dfb
-Revises: 233418cebb17
-Create Date: 2026-03-24 14:20:53.924368
+Revision ID: 883e6743dfb1
+Revises: 
+Create Date: 2026-05-09 11:48:39.594939
 
 """
 from typing import Sequence, Union
@@ -12,8 +12,8 @@ import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql
 
 # revision identifiers, used by Alembic.
-revision: str = 'a2becffc2dfb'
-down_revision: Union[str, Sequence[str], None] = '233418cebb17'
+revision: str = '883e6743dfb1'
+down_revision: Union[str, Sequence[str], None] = None
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
@@ -26,6 +26,26 @@ def upgrade() -> None:
     sa.Column('value', sa.String(), nullable=False),
     sa.PrimaryKeyConstraint('key')
     )
+    op.create_table('operations',
+    sa.Column('id', sa.Integer(), nullable=False),
+    sa.Column('name', sa.String(length=200), nullable=False),
+    sa.Column('slug', sa.String(length=80), nullable=False),
+    sa.Column('is_demo', sa.Boolean(), nullable=False),
+    sa.Column('expires_at', sa.DateTime(), nullable=True),
+    sa.Column('created_at', sa.DateTime(), server_default=sa.text('now()'), nullable=False),
+    sa.Column('updated_at', sa.DateTime(), server_default=sa.text('now()'), nullable=False),
+    sa.PrimaryKeyConstraint('id')
+    )
+    op.create_index(op.f('ix_operations_id'), 'operations', ['id'], unique=False)
+    op.create_index(op.f('ix_operations_slug'), 'operations', ['slug'], unique=True)
+    op.create_table('roles',
+    sa.Column('id', sa.Integer(), nullable=False),
+    sa.Column('name', sa.String(), nullable=False),
+    sa.Column('description', sa.String(), nullable=False),
+    sa.PrimaryKeyConstraint('id')
+    )
+    op.create_index(op.f('ix_roles_id'), 'roles', ['id'], unique=False)
+    op.create_index(op.f('ix_roles_name'), 'roles', ['name'], unique=True)
     op.create_table('batch_stages',
     sa.Column('id', sa.Integer(), nullable=False),
     sa.Column('name', sa.String(length=255), nullable=False),
@@ -36,17 +56,23 @@ def upgrade() -> None:
     sa.Column('icon', sa.String(length=50), nullable=True),
     sa.Column('color', sa.String(length=7), nullable=True),
     sa.Column('is_waste', sa.Boolean(), server_default='false', nullable=False),
+    sa.Column('operation_id', sa.Integer(), nullable=False),
+    sa.ForeignKeyConstraint(['operation_id'], ['operations.id'], ondelete='CASCADE'),
     sa.ForeignKeyConstraint(['parent_id'], ['batch_stages.id'], ondelete='SET NULL'),
     sa.PrimaryKeyConstraint('id')
     )
+    op.create_index(op.f('ix_batch_stages_operation_id'), 'batch_stages', ['operation_id'], unique=False)
     op.create_table('consumable_categories',
     sa.Column('id', sa.Integer(), nullable=False),
     sa.Column('name', sa.String(length=100), nullable=False),
     sa.Column('description', sa.String(length=300), nullable=True),
     sa.Column('created_at', sa.DateTime(), server_default=sa.text('now()'), nullable=False),
+    sa.Column('operation_id', sa.Integer(), nullable=False),
+    sa.ForeignKeyConstraint(['operation_id'], ['operations.id'], ondelete='CASCADE'),
     sa.PrimaryKeyConstraint('id')
     )
     op.create_index(op.f('ix_consumable_categories_name'), 'consumable_categories', ['name'], unique=True)
+    op.create_index(op.f('ix_consumable_categories_operation_id'), 'consumable_categories', ['operation_id'], unique=False)
     op.create_table('customers',
     sa.Column('id', sa.Integer(), nullable=False),
     sa.Column('name', sa.String(length=200), nullable=False),
@@ -54,18 +80,24 @@ def upgrade() -> None:
     sa.Column('address', sa.String(length=500), nullable=True),
     sa.Column('notes', sa.String(length=500), nullable=True),
     sa.Column('created_at', sa.DateTime(), server_default=sa.text('now()'), nullable=False),
+    sa.Column('operation_id', sa.Integer(), nullable=False),
+    sa.ForeignKeyConstraint(['operation_id'], ['operations.id'], ondelete='CASCADE'),
     sa.PrimaryKeyConstraint('id')
     )
     op.create_index(op.f('ix_customers_name'), 'customers', ['name'], unique=False)
+    op.create_index(op.f('ix_customers_operation_id'), 'customers', ['operation_id'], unique=False)
     op.create_index(op.f('ix_customers_phone'), 'customers', ['phone'], unique=True)
     op.create_table('expense_categories',
     sa.Column('id', sa.Integer(), nullable=False),
     sa.Column('name', sa.String(length=100), nullable=False),
     sa.Column('description', sa.String(length=500), nullable=True),
     sa.Column('is_system', sa.Boolean(), nullable=False),
+    sa.Column('operation_id', sa.Integer(), nullable=False),
+    sa.ForeignKeyConstraint(['operation_id'], ['operations.id'], ondelete='CASCADE'),
     sa.PrimaryKeyConstraint('id')
     )
     op.create_index(op.f('ix_expense_categories_name'), 'expense_categories', ['name'], unique=True)
+    op.create_index(op.f('ix_expense_categories_operation_id'), 'expense_categories', ['operation_id'], unique=False)
     op.create_table('locations',
     sa.Column('id', sa.Integer(), nullable=False),
     sa.Column('is_default', sa.Boolean(), nullable=False),
@@ -76,34 +108,71 @@ def upgrade() -> None:
     sa.Column('longitude', sa.Float(), nullable=False),
     sa.Column('created_at', sa.DateTime(), nullable=False),
     sa.Column('updated_at', sa.DateTime(), nullable=False),
+    sa.Column('operation_id', sa.Integer(), nullable=False),
+    sa.ForeignKeyConstraint(['operation_id'], ['operations.id'], ondelete='CASCADE'),
     sa.PrimaryKeyConstraint('id')
     )
     op.create_index(op.f('ix_locations_city'), 'locations', ['city'], unique=True)
     op.create_index(op.f('ix_locations_id'), 'locations', ['id'], unique=False)
-    op.create_table('roles',
-    sa.Column('id', sa.Integer(), nullable=False),
-    sa.Column('name', sa.String(), nullable=False),
-    sa.Column('description', sa.String(), nullable=False),
-    sa.PrimaryKeyConstraint('id')
-    )
-    op.create_index(op.f('ix_roles_id'), 'roles', ['id'], unique=False)
-    op.create_index(op.f('ix_roles_name'), 'roles', ['name'], unique=True)
+    op.create_index(op.f('ix_locations_operation_id'), 'locations', ['operation_id'], unique=False)
     op.create_table('transformation_types',
     sa.Column('id', sa.Integer(), nullable=False),
     sa.Column('name', sa.String(length=100), nullable=False),
     sa.Column('is_root', sa.Boolean(), nullable=False),
     sa.Column('description', sa.String(length=1000), nullable=True),
     sa.Column('measures_personnel_efficiency', sa.Boolean(), server_default='true', nullable=False),
+    sa.Column('operation_id', sa.Integer(), nullable=False),
+    sa.ForeignKeyConstraint(['operation_id'], ['operations.id'], ondelete='CASCADE'),
     sa.PrimaryKeyConstraint('id'),
     sa.UniqueConstraint('name')
     )
+    op.create_index(op.f('ix_transformation_types_operation_id'), 'transformation_types', ['operation_id'], unique=False)
+    op.create_table('users',
+    sa.Column('id', sa.Integer(), nullable=False),
+    sa.Column('email', sa.String(), nullable=False),
+    sa.Column('hashed_password', sa.String(), nullable=False),
+    sa.Column('full_name', sa.String(), nullable=True),
+    sa.Column('is_active', sa.Boolean(), nullable=False),
+    sa.Column('is_verified', sa.Boolean(), nullable=False),
+    sa.Column('operation_id', sa.Integer(), nullable=False),
+    sa.Column('membership_status', sa.Enum('PENDING', 'ACTIVE', 'REJECTED', 'REVOKED', name='membership_status_enum'), nullable=False),
+    sa.Column('created_at', sa.DateTime(), nullable=False),
+    sa.Column('updated_at', sa.DateTime(), nullable=False),
+    sa.ForeignKeyConstraint(['operation_id'], ['operations.id'], ondelete='CASCADE'),
+    sa.PrimaryKeyConstraint('id')
+    )
+    op.create_index(op.f('ix_users_email'), 'users', ['email'], unique=True)
+    op.create_index(op.f('ix_users_id'), 'users', ['id'], unique=False)
+    op.create_index(op.f('ix_users_operation_id'), 'users', ['operation_id'], unique=False)
     op.create_table('wage_types',
     sa.Column('id', sa.Integer(), nullable=False),
     sa.Column('name', sa.String(length=50), nullable=False),
     sa.Column('calculation_method', sa.String(length=20), nullable=False),
+    sa.Column('operation_id', sa.Integer(), nullable=False),
+    sa.ForeignKeyConstraint(['operation_id'], ['operations.id'], ondelete='CASCADE'),
     sa.PrimaryKeyConstraint('id'),
     sa.UniqueConstraint('name')
     )
+    op.create_index(op.f('ix_wage_types_operation_id'), 'wage_types', ['operation_id'], unique=False)
+    op.create_table('approval_requests',
+    sa.Column('id', sa.Integer(), nullable=False),
+    sa.Column('type', sa.String(length=50), nullable=False),
+    sa.Column('status', sa.String(length=20), nullable=False),
+    sa.Column('requested_by_id', sa.Integer(), nullable=False),
+    sa.Column('payload', sa.Text(), nullable=False),
+    sa.Column('reviewed_by_id', sa.Integer(), nullable=True),
+    sa.Column('reviewed_at', sa.DateTime(), nullable=True),
+    sa.Column('notes', sa.Text(), nullable=True),
+    sa.Column('created_at', sa.DateTime(), server_default=sa.text('now()'), nullable=False),
+    sa.Column('operation_id', sa.Integer(), nullable=False),
+    sa.ForeignKeyConstraint(['operation_id'], ['operations.id'], ondelete='CASCADE'),
+    sa.ForeignKeyConstraint(['requested_by_id'], ['users.id'], ),
+    sa.ForeignKeyConstraint(['reviewed_by_id'], ['users.id'], ),
+    sa.PrimaryKeyConstraint('id')
+    )
+    op.create_index(op.f('ix_approval_requests_operation_id'), 'approval_requests', ['operation_id'], unique=False)
+    op.create_index(op.f('ix_approval_requests_requested_by_id'), 'approval_requests', ['requested_by_id'], unique=False)
+    op.create_index(op.f('ix_approval_requests_status'), 'approval_requests', ['status'], unique=False)
     op.create_table('consumables',
     sa.Column('id', sa.Integer(), nullable=False),
     sa.Column('name', sa.String(length=200), nullable=False),
@@ -113,10 +182,13 @@ def upgrade() -> None:
     sa.Column('created_at', sa.DateTime(), server_default=sa.text('now()'), nullable=False),
     sa.Column('updated_at', sa.DateTime(), server_default=sa.text('now()'), nullable=False),
     sa.Column('category_id', sa.Integer(), nullable=True),
+    sa.Column('operation_id', sa.Integer(), nullable=False),
     sa.ForeignKeyConstraint(['category_id'], ['consumable_categories.id'], ondelete='SET NULL'),
+    sa.ForeignKeyConstraint(['operation_id'], ['operations.id'], ondelete='CASCADE'),
     sa.PrimaryKeyConstraint('id')
     )
     op.create_index(op.f('ix_consumables_name'), 'consumables', ['name'], unique=True)
+    op.create_index(op.f('ix_consumables_operation_id'), 'consumables', ['operation_id'], unique=False)
     op.create_table('personnel',
     sa.Column('id', sa.Integer(), nullable=False),
     sa.Column('photo', sa.String(length=500), nullable=True),
@@ -129,9 +201,12 @@ def upgrade() -> None:
     sa.Column('is_active', sa.Boolean(), nullable=False),
     sa.Column('created_at', sa.DateTime(), server_default=sa.text('now()'), nullable=False),
     sa.Column('updated_at', sa.DateTime(), server_default=sa.text('now()'), nullable=False),
+    sa.Column('operation_id', sa.Integer(), nullable=False),
+    sa.ForeignKeyConstraint(['operation_id'], ['operations.id'], ondelete='CASCADE'),
     sa.ForeignKeyConstraint(['wage_type_id'], ['wage_types.id'], ),
     sa.PrimaryKeyConstraint('id')
     )
+    op.create_index(op.f('ix_personnel_operation_id'), 'personnel', ['operation_id'], unique=False)
     op.create_table('plantations',
     sa.Column('id', sa.Integer(), nullable=False),
     sa.Column('name', sa.String(length=200), nullable=False),
@@ -139,112 +214,13 @@ def upgrade() -> None:
     sa.Column('area_hectares', sa.Numeric(precision=12, scale=4), nullable=True),
     sa.Column('created_at', sa.DateTime(), server_default=sa.text('now()'), nullable=False),
     sa.Column('updated_at', sa.DateTime(), server_default=sa.text('now()'), nullable=False),
+    sa.Column('operation_id', sa.Integer(), nullable=False),
     sa.ForeignKeyConstraint(['location_id'], ['locations.id'], ),
+    sa.ForeignKeyConstraint(['operation_id'], ['operations.id'], ondelete='CASCADE'),
     sa.PrimaryKeyConstraint('id'),
     sa.UniqueConstraint('name')
     )
-    op.create_table('transformations',
-    sa.Column('id', sa.Integer(), nullable=False),
-    sa.Column('type_id', sa.Integer(), nullable=False),
-    sa.Column('from_date', sa.DateTime(), nullable=False),
-    sa.Column('to_date', sa.DateTime(), nullable=True),
-    sa.Column('notes', sa.String(length=1000), nullable=True),
-    sa.Column('created_at', sa.DateTime(), server_default=sa.text('now()'), nullable=False),
-    sa.Column('updated_at', sa.DateTime(), server_default=sa.text('now()'), nullable=False),
-    sa.ForeignKeyConstraint(['type_id'], ['transformation_types.id'], ),
-    sa.PrimaryKeyConstraint('id')
-    )
-    op.create_index(op.f('ix_transformations_from_date'), 'transformations', ['from_date'], unique=False)
-    op.create_index(op.f('ix_transformations_to_date'), 'transformations', ['to_date'], unique=False)
-    op.create_table('users',
-    sa.Column('id', sa.Integer(), nullable=False),
-    sa.Column('email', sa.String(), nullable=False),
-    sa.Column('hashed_password', sa.String(), nullable=False),
-    sa.Column('full_name', sa.String(), nullable=True),
-    sa.Column('is_active', sa.Boolean(), nullable=False),
-    sa.Column('is_verified', sa.Boolean(), nullable=False),
-    sa.Column('role_id', sa.Integer(), nullable=False),
-    sa.Column('created_at', sa.DateTime(), nullable=False),
-    sa.Column('updated_at', sa.DateTime(), nullable=False),
-    sa.ForeignKeyConstraint(['role_id'], ['roles.id'], ),
-    sa.PrimaryKeyConstraint('id')
-    )
-    op.create_index(op.f('ix_users_email'), 'users', ['email'], unique=True)
-    op.create_index(op.f('ix_users_id'), 'users', ['id'], unique=False)
-    op.create_table('weather',
-    sa.Column('id', sa.Integer(), nullable=False),
-    sa.Column('location_id', sa.Integer(), nullable=False),
-    sa.Column('fetched_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
-    sa.Column('is_manual', sa.Boolean(), nullable=False),
-    sa.Column('raw_json', postgresql.JSONB(astext_type=sa.Text()), nullable=False),
-    sa.ForeignKeyConstraint(['location_id'], ['locations.id'], ),
-    sa.PrimaryKeyConstraint('id')
-    )
-    op.create_index(op.f('ix_weather_fetched_at'), 'weather', ['fetched_at'], unique=False)
-    op.create_index(op.f('ix_weather_id'), 'weather', ['id'], unique=False)
-    op.create_index(op.f('ix_weather_location_id'), 'weather', ['location_id'], unique=False)
-    op.create_table('approval_requests',
-    sa.Column('id', sa.Integer(), nullable=False),
-    sa.Column('type', sa.String(length=50), nullable=False),
-    sa.Column('status', sa.String(length=20), nullable=False),
-    sa.Column('requested_by_id', sa.Integer(), nullable=False),
-    sa.Column('payload', sa.Text(), nullable=False),
-    sa.Column('reviewed_by_id', sa.Integer(), nullable=True),
-    sa.Column('reviewed_at', sa.DateTime(), nullable=True),
-    sa.Column('notes', sa.Text(), nullable=True),
-    sa.Column('created_at', sa.DateTime(), server_default=sa.text('now()'), nullable=False),
-    sa.ForeignKeyConstraint(['requested_by_id'], ['users.id'], ),
-    sa.ForeignKeyConstraint(['reviewed_by_id'], ['users.id'], ),
-    sa.PrimaryKeyConstraint('id')
-    )
-    op.create_index(op.f('ix_approval_requests_requested_by_id'), 'approval_requests', ['requested_by_id'], unique=False)
-    op.create_index(op.f('ix_approval_requests_status'), 'approval_requests', ['status'], unique=False)
-    op.create_table('batches',
-    sa.Column('id', sa.Integer(), nullable=False),
-    sa.Column('batch_code', sa.String(length=100), nullable=False),
-    sa.Column('plantation_id', sa.Integer(), nullable=True),
-    sa.Column('stage_id', sa.Integer(), nullable=True),
-    sa.Column('initial_weight_kg', sa.Numeric(precision=10, scale=2), nullable=False),
-    sa.Column('remaining_weight_kg', sa.Numeric(precision=10, scale=2), nullable=False),
-    sa.Column('cost_per_kg', sa.Numeric(precision=10, scale=2), nullable=True),
-    sa.Column('is_depleted', sa.Boolean(), nullable=False),
-    sa.Column('notes', sa.String(length=1000), nullable=True),
-    sa.Column('created_at', sa.DateTime(), server_default=sa.text('now()'), nullable=False),
-    sa.Column('updated_at', sa.DateTime(), server_default=sa.text('now()'), nullable=False),
-    sa.ForeignKeyConstraint(['plantation_id'], ['plantations.id'], ),
-    sa.ForeignKeyConstraint(['stage_id'], ['batch_stages.id'], ),
-    sa.PrimaryKeyConstraint('id')
-    )
-    op.create_index(op.f('ix_batches_batch_code'), 'batches', ['batch_code'], unique=True)
-    op.create_index(op.f('ix_batches_is_depleted'), 'batches', ['is_depleted'], unique=False)
-    op.create_table('consumable_consumptions',
-    sa.Column('id', sa.Integer(), nullable=False),
-    sa.Column('transformation_id', sa.Integer(), nullable=False),
-    sa.Column('consumable_id', sa.Integer(), nullable=False),
-    sa.Column('consumption_date', sa.DateTime(), nullable=False),
-    sa.Column('quantity_used', sa.Numeric(precision=10, scale=2), nullable=False),
-    sa.Column('is_vehicle_fuel', sa.Boolean(), nullable=False),
-    sa.Column('total_cost', sa.Numeric(precision=10, scale=2), nullable=False),
-    sa.Column('notes', sa.String(length=500), nullable=True),
-    sa.Column('created_at', sa.DateTime(), server_default=sa.text('now()'), nullable=False),
-    sa.ForeignKeyConstraint(['consumable_id'], ['consumables.id'], ),
-    sa.ForeignKeyConstraint(['transformation_id'], ['transformations.id'], ),
-    sa.PrimaryKeyConstraint('id')
-    )
-    op.create_index('idx_consumption_transform_consumable', 'consumable_consumptions', ['transformation_id', 'consumable_id'], unique=False)
-    op.create_index(op.f('ix_consumable_consumptions_consumable_id'), 'consumable_consumptions', ['consumable_id'], unique=False)
-    op.create_index(op.f('ix_consumable_consumptions_consumption_date'), 'consumable_consumptions', ['consumption_date'], unique=False)
-    op.create_index(op.f('ix_consumable_consumptions_transformation_id'), 'consumable_consumptions', ['transformation_id'], unique=False)
-    op.create_table('plantation_leases',
-    sa.Column('id', sa.Integer(), nullable=False),
-    sa.Column('plantation_id', sa.Integer(), nullable=False),
-    sa.Column('created_at', sa.DateTime(), server_default=sa.text('now()'), nullable=False),
-    sa.Column('start_date', sa.DateTime(), nullable=False),
-    sa.Column('end_date', sa.DateTime(), nullable=True),
-    sa.Column('cost', sa.Numeric(precision=12, scale=2), server_default='0', nullable=False),
-    sa.ForeignKeyConstraint(['plantation_id'], ['plantations.id'], ),
-    sa.PrimaryKeyConstraint('id')
-    )
+    op.create_index(op.f('ix_plantations_operation_id'), 'plantations', ['operation_id'], unique=False)
     op.create_table('sales',
     sa.Column('id', sa.Integer(), nullable=False),
     sa.Column('sale_date', sa.DateTime(), nullable=False),
@@ -267,8 +243,10 @@ def upgrade() -> None:
     sa.Column('paid_by_id', sa.Integer(), nullable=True),
     sa.Column('created_at', sa.DateTime(), server_default=sa.text('now()'), nullable=False),
     sa.Column('updated_at', sa.DateTime(), server_default=sa.text('now()'), nullable=False),
+    sa.Column('operation_id', sa.Integer(), nullable=False),
     sa.ForeignKeyConstraint(['created_by_id'], ['users.id'], ),
     sa.ForeignKeyConstraint(['customer_id'], ['customers.id'], ),
+    sa.ForeignKeyConstraint(['operation_id'], ['operations.id'], ondelete='CASCADE'),
     sa.ForeignKeyConstraint(['paid_by_id'], ['users.id'], ),
     sa.ForeignKeyConstraint(['reviewed_by_id'], ['users.id'], ),
     sa.ForeignKeyConstraint(['stage_id'], ['batch_stages.id'], ),
@@ -276,9 +254,26 @@ def upgrade() -> None:
     )
     op.create_index('idx_sale_date', 'sales', ['sale_date'], unique=False)
     op.create_index(op.f('ix_sales_customer_id'), 'sales', ['customer_id'], unique=False)
+    op.create_index(op.f('ix_sales_operation_id'), 'sales', ['operation_id'], unique=False)
     op.create_index(op.f('ix_sales_sale_date'), 'sales', ['sale_date'], unique=False)
     op.create_index(op.f('ix_sales_stage_id'), 'sales', ['stage_id'], unique=False)
     op.create_index(op.f('ix_sales_status'), 'sales', ['status'], unique=False)
+    op.create_table('transformations',
+    sa.Column('id', sa.Integer(), nullable=False),
+    sa.Column('type_id', sa.Integer(), nullable=False),
+    sa.Column('from_date', sa.DateTime(), nullable=False),
+    sa.Column('to_date', sa.DateTime(), nullable=True),
+    sa.Column('notes', sa.String(length=1000), nullable=True),
+    sa.Column('created_at', sa.DateTime(), server_default=sa.text('now()'), nullable=False),
+    sa.Column('updated_at', sa.DateTime(), server_default=sa.text('now()'), nullable=False),
+    sa.Column('operation_id', sa.Integer(), nullable=False),
+    sa.ForeignKeyConstraint(['operation_id'], ['operations.id'], ondelete='CASCADE'),
+    sa.ForeignKeyConstraint(['type_id'], ['transformation_types.id'], ),
+    sa.PrimaryKeyConstraint('id')
+    )
+    op.create_index(op.f('ix_transformations_from_date'), 'transformations', ['from_date'], unique=False)
+    op.create_index(op.f('ix_transformations_operation_id'), 'transformations', ['operation_id'], unique=False)
+    op.create_index(op.f('ix_transformations_to_date'), 'transformations', ['to_date'], unique=False)
     op.create_table('user_roles',
     sa.Column('user_id', sa.Integer(), nullable=False),
     sa.Column('role_id', sa.Integer(), nullable=False),
@@ -286,6 +281,76 @@ def upgrade() -> None:
     sa.ForeignKeyConstraint(['user_id'], ['users.id'], ondelete='CASCADE'),
     sa.PrimaryKeyConstraint('user_id', 'role_id')
     )
+    op.create_table('weather',
+    sa.Column('id', sa.Integer(), nullable=False),
+    sa.Column('location_id', sa.Integer(), nullable=False),
+    sa.Column('fetched_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
+    sa.Column('is_manual', sa.Boolean(), nullable=False),
+    sa.Column('raw_json', postgresql.JSONB(astext_type=sa.Text()), nullable=False),
+    sa.Column('operation_id', sa.Integer(), nullable=False),
+    sa.ForeignKeyConstraint(['location_id'], ['locations.id'], ),
+    sa.ForeignKeyConstraint(['operation_id'], ['operations.id'], ondelete='CASCADE'),
+    sa.PrimaryKeyConstraint('id')
+    )
+    op.create_index(op.f('ix_weather_fetched_at'), 'weather', ['fetched_at'], unique=False)
+    op.create_index(op.f('ix_weather_id'), 'weather', ['id'], unique=False)
+    op.create_index(op.f('ix_weather_location_id'), 'weather', ['location_id'], unique=False)
+    op.create_index(op.f('ix_weather_operation_id'), 'weather', ['operation_id'], unique=False)
+    op.create_table('batches',
+    sa.Column('id', sa.Integer(), nullable=False),
+    sa.Column('batch_code', sa.String(length=100), nullable=False),
+    sa.Column('plantation_id', sa.Integer(), nullable=True),
+    sa.Column('stage_id', sa.Integer(), nullable=True),
+    sa.Column('initial_weight_kg', sa.Numeric(precision=10, scale=2), nullable=False),
+    sa.Column('remaining_weight_kg', sa.Numeric(precision=10, scale=2), nullable=False),
+    sa.Column('cost_per_kg', sa.Numeric(precision=10, scale=2), nullable=True),
+    sa.Column('is_depleted', sa.Boolean(), nullable=False),
+    sa.Column('notes', sa.String(length=1000), nullable=True),
+    sa.Column('created_at', sa.DateTime(), server_default=sa.text('now()'), nullable=False),
+    sa.Column('updated_at', sa.DateTime(), server_default=sa.text('now()'), nullable=False),
+    sa.Column('operation_id', sa.Integer(), nullable=False),
+    sa.ForeignKeyConstraint(['operation_id'], ['operations.id'], ondelete='CASCADE'),
+    sa.ForeignKeyConstraint(['plantation_id'], ['plantations.id'], ),
+    sa.ForeignKeyConstraint(['stage_id'], ['batch_stages.id'], ),
+    sa.PrimaryKeyConstraint('id')
+    )
+    op.create_index(op.f('ix_batches_batch_code'), 'batches', ['batch_code'], unique=True)
+    op.create_index(op.f('ix_batches_is_depleted'), 'batches', ['is_depleted'], unique=False)
+    op.create_index(op.f('ix_batches_operation_id'), 'batches', ['operation_id'], unique=False)
+    op.create_table('consumable_consumptions',
+    sa.Column('id', sa.Integer(), nullable=False),
+    sa.Column('transformation_id', sa.Integer(), nullable=False),
+    sa.Column('consumable_id', sa.Integer(), nullable=False),
+    sa.Column('consumption_date', sa.DateTime(), nullable=False),
+    sa.Column('quantity_used', sa.Numeric(precision=10, scale=2), nullable=False),
+    sa.Column('is_vehicle_fuel', sa.Boolean(), nullable=False),
+    sa.Column('total_cost', sa.Numeric(precision=10, scale=2), nullable=False),
+    sa.Column('notes', sa.String(length=500), nullable=True),
+    sa.Column('created_at', sa.DateTime(), server_default=sa.text('now()'), nullable=False),
+    sa.Column('operation_id', sa.Integer(), nullable=False),
+    sa.ForeignKeyConstraint(['consumable_id'], ['consumables.id'], ),
+    sa.ForeignKeyConstraint(['operation_id'], ['operations.id'], ondelete='CASCADE'),
+    sa.ForeignKeyConstraint(['transformation_id'], ['transformations.id'], ),
+    sa.PrimaryKeyConstraint('id')
+    )
+    op.create_index('idx_consumption_transform_consumable', 'consumable_consumptions', ['transformation_id', 'consumable_id'], unique=False)
+    op.create_index(op.f('ix_consumable_consumptions_consumable_id'), 'consumable_consumptions', ['consumable_id'], unique=False)
+    op.create_index(op.f('ix_consumable_consumptions_consumption_date'), 'consumable_consumptions', ['consumption_date'], unique=False)
+    op.create_index(op.f('ix_consumable_consumptions_operation_id'), 'consumable_consumptions', ['operation_id'], unique=False)
+    op.create_index(op.f('ix_consumable_consumptions_transformation_id'), 'consumable_consumptions', ['transformation_id'], unique=False)
+    op.create_table('plantation_leases',
+    sa.Column('id', sa.Integer(), nullable=False),
+    sa.Column('plantation_id', sa.Integer(), nullable=False),
+    sa.Column('created_at', sa.DateTime(), server_default=sa.text('now()'), nullable=False),
+    sa.Column('start_date', sa.DateTime(), nullable=False),
+    sa.Column('end_date', sa.DateTime(), nullable=True),
+    sa.Column('cost', sa.Numeric(precision=12, scale=2), server_default='0', nullable=False),
+    sa.Column('operation_id', sa.Integer(), nullable=False),
+    sa.ForeignKeyConstraint(['operation_id'], ['operations.id'], ondelete='CASCADE'),
+    sa.ForeignKeyConstraint(['plantation_id'], ['plantations.id'], ),
+    sa.PrimaryKeyConstraint('id')
+    )
+    op.create_index(op.f('ix_plantation_leases_operation_id'), 'plantation_leases', ['operation_id'], unique=False)
     op.create_table('vehicles',
     sa.Column('id', sa.Integer(), nullable=False),
     sa.Column('number', sa.String(length=50), nullable=False),
@@ -293,20 +358,26 @@ def upgrade() -> None:
     sa.Column('is_active', sa.Boolean(), nullable=False),
     sa.Column('created_at', sa.DateTime(), server_default=sa.text('now()'), nullable=False),
     sa.Column('fuel_consumable_id', sa.Integer(), nullable=False),
+    sa.Column('operation_id', sa.Integer(), nullable=False),
     sa.ForeignKeyConstraint(['fuel_consumable_id'], ['consumables.id'], ),
+    sa.ForeignKeyConstraint(['operation_id'], ['operations.id'], ondelete='CASCADE'),
     sa.PrimaryKeyConstraint('id'),
     sa.UniqueConstraint('number')
     )
+    op.create_index(op.f('ix_vehicles_operation_id'), 'vehicles', ['operation_id'], unique=False)
     op.create_table('batch_parents',
     sa.Column('id', sa.Integer(), nullable=False),
     sa.Column('child_batch_id', sa.Integer(), nullable=False),
     sa.Column('parent_batch_id', sa.Integer(), nullable=False),
+    sa.Column('operation_id', sa.Integer(), nullable=False),
     sa.ForeignKeyConstraint(['child_batch_id'], ['batches.id'], ondelete='CASCADE'),
+    sa.ForeignKeyConstraint(['operation_id'], ['operations.id'], ondelete='CASCADE'),
     sa.ForeignKeyConstraint(['parent_batch_id'], ['batches.id'], ondelete='CASCADE'),
     sa.PrimaryKeyConstraint('id'),
     sa.UniqueConstraint('child_batch_id', 'parent_batch_id', name='uq_batch_parent')
     )
     op.create_index(op.f('ix_batch_parents_child_batch_id'), 'batch_parents', ['child_batch_id'], unique=False)
+    op.create_index(op.f('ix_batch_parents_operation_id'), 'batch_parents', ['operation_id'], unique=False)
     op.create_index(op.f('ix_batch_parents_parent_batch_id'), 'batch_parents', ['parent_batch_id'], unique=False)
     op.create_table('expenses',
     sa.Column('id', sa.Integer(), nullable=False),
@@ -321,7 +392,9 @@ def upgrade() -> None:
     sa.Column('receipt_image', sa.String(length=500), nullable=True),
     sa.Column('created_at', sa.DateTime(), server_default=sa.text('now()'), nullable=False),
     sa.Column('updated_at', sa.DateTime(), server_default=sa.text('now()'), nullable=False),
+    sa.Column('operation_id', sa.Integer(), nullable=False),
     sa.ForeignKeyConstraint(['category_id'], ['expense_categories.id'], ),
+    sa.ForeignKeyConstraint(['operation_id'], ['operations.id'], ondelete='CASCADE'),
     sa.ForeignKeyConstraint(['personnel_id'], ['personnel.id'], ondelete='SET NULL'),
     sa.ForeignKeyConstraint(['plantation_id'], ['plantations.id'], ),
     sa.ForeignKeyConstraint(['transformation_id'], ['transformations.id'], ondelete='SET NULL'),
@@ -329,6 +402,7 @@ def upgrade() -> None:
     sa.PrimaryKeyConstraint('id')
     )
     op.create_index(op.f('ix_expenses_date'), 'expenses', ['date'], unique=False)
+    op.create_index(op.f('ix_expenses_operation_id'), 'expenses', ['operation_id'], unique=False)
     op.create_table('sale_allocations',
     sa.Column('id', sa.Integer(), nullable=False),
     sa.Column('sale_id', sa.Integer(), nullable=False),
@@ -336,36 +410,45 @@ def upgrade() -> None:
     sa.Column('quantity_allocated', sa.Numeric(precision=10, scale=2), nullable=False),
     sa.Column('cost_allocated', sa.Numeric(precision=10, scale=2), nullable=False),
     sa.Column('created_at', sa.DateTime(), server_default=sa.text('now()'), nullable=False),
+    sa.Column('operation_id', sa.Integer(), nullable=False),
     sa.CheckConstraint('quantity_allocated > 0', name='check_sale_allocation_positive'),
     sa.ForeignKeyConstraint(['batch_id'], ['batches.id'], ),
+    sa.ForeignKeyConstraint(['operation_id'], ['operations.id'], ondelete='CASCADE'),
     sa.ForeignKeyConstraint(['sale_id'], ['sales.id'], ),
     sa.PrimaryKeyConstraint('id')
     )
     op.create_index(op.f('ix_sale_allocations_batch_id'), 'sale_allocations', ['batch_id'], unique=False)
+    op.create_index(op.f('ix_sale_allocations_operation_id'), 'sale_allocations', ['operation_id'], unique=False)
     op.create_index(op.f('ix_sale_allocations_sale_id'), 'sale_allocations', ['sale_id'], unique=False)
     op.create_table('transformation_inputs',
     sa.Column('id', sa.Integer(), nullable=False),
     sa.Column('transformation_id', sa.Integer(), nullable=False),
     sa.Column('batch_id', sa.Integer(), nullable=False),
     sa.Column('input_weight', sa.Numeric(precision=10, scale=2), nullable=False),
+    sa.Column('operation_id', sa.Integer(), nullable=False),
     sa.ForeignKeyConstraint(['batch_id'], ['batches.id'], ),
+    sa.ForeignKeyConstraint(['operation_id'], ['operations.id'], ondelete='CASCADE'),
     sa.ForeignKeyConstraint(['transformation_id'], ['transformations.id'], ),
     sa.PrimaryKeyConstraint('id'),
     sa.UniqueConstraint('transformation_id', 'batch_id', name='uq_transformation_input_batch')
     )
     op.create_index(op.f('ix_transformation_inputs_batch_id'), 'transformation_inputs', ['batch_id'], unique=False)
+    op.create_index(op.f('ix_transformation_inputs_operation_id'), 'transformation_inputs', ['operation_id'], unique=False)
     op.create_index(op.f('ix_transformation_inputs_transformation_id'), 'transformation_inputs', ['transformation_id'], unique=False)
     op.create_table('transformation_outputs',
     sa.Column('id', sa.Integer(), nullable=False),
     sa.Column('transformation_id', sa.Integer(), nullable=False),
     sa.Column('batch_id', sa.Integer(), nullable=False),
     sa.Column('output_weight', sa.Numeric(precision=10, scale=2), nullable=False),
+    sa.Column('operation_id', sa.Integer(), nullable=False),
     sa.ForeignKeyConstraint(['batch_id'], ['batches.id'], ),
+    sa.ForeignKeyConstraint(['operation_id'], ['operations.id'], ondelete='CASCADE'),
     sa.ForeignKeyConstraint(['transformation_id'], ['transformations.id'], ),
     sa.PrimaryKeyConstraint('id'),
     sa.UniqueConstraint('transformation_id', 'batch_id', name='uq_transformation_output_batch')
     )
     op.create_index(op.f('ix_transformation_outputs_batch_id'), 'transformation_outputs', ['batch_id'], unique=False)
+    op.create_index(op.f('ix_transformation_outputs_operation_id'), 'transformation_outputs', ['operation_id'], unique=False)
     op.create_index(op.f('ix_transformation_outputs_transformation_id'), 'transformation_outputs', ['transformation_id'], unique=False)
     op.create_table('transformation_vehicles',
     sa.Column('id', sa.Integer(), nullable=False),
@@ -376,11 +459,14 @@ def upgrade() -> None:
     sa.Column('fuel_cost', sa.Numeric(precision=10, scale=2), nullable=True),
     sa.Column('consumable_consumption_id', sa.Integer(), nullable=True),
     sa.Column('notes', sa.String(length=500), nullable=True),
+    sa.Column('operation_id', sa.Integer(), nullable=False),
     sa.ForeignKeyConstraint(['consumable_consumption_id'], ['consumable_consumptions.id'], ondelete='SET NULL'),
+    sa.ForeignKeyConstraint(['operation_id'], ['operations.id'], ondelete='CASCADE'),
     sa.ForeignKeyConstraint(['transformation_id'], ['transformations.id'], ),
     sa.ForeignKeyConstraint(['vehicle_id'], ['vehicles.id'], ),
     sa.PrimaryKeyConstraint('id')
     )
+    op.create_index(op.f('ix_transformation_vehicles_operation_id'), 'transformation_vehicles', ['operation_id'], unique=False)
     op.create_index(op.f('ix_transformation_vehicles_transformation_id'), 'transformation_vehicles', ['transformation_id'], unique=False)
     op.create_index(op.f('ix_transformation_vehicles_vehicle_id'), 'transformation_vehicles', ['vehicle_id'], unique=False)
     op.create_table('consumable_purchases',
@@ -395,14 +481,17 @@ def upgrade() -> None:
     sa.Column('notes', sa.String(length=500), nullable=True),
     sa.Column('expense_id', sa.Integer(), nullable=True),
     sa.Column('created_at', sa.DateTime(), server_default=sa.text('now()'), nullable=False),
+    sa.Column('operation_id', sa.Integer(), nullable=False),
     sa.CheckConstraint('remaining_quantity <= quantity', name='check_remaining_lte_quantity'),
     sa.CheckConstraint('remaining_quantity >= 0', name='check_remaining_positive'),
     sa.ForeignKeyConstraint(['consumable_id'], ['consumables.id'], ),
     sa.ForeignKeyConstraint(['expense_id'], ['expenses.id'], ),
+    sa.ForeignKeyConstraint(['operation_id'], ['operations.id'], ondelete='CASCADE'),
     sa.PrimaryKeyConstraint('id')
     )
     op.create_index('idx_consumable_purchase_fifo', 'consumable_purchases', ['consumable_id', 'purchase_date'], unique=False)
     op.create_index(op.f('ix_consumable_purchases_consumable_id'), 'consumable_purchases', ['consumable_id'], unique=False)
+    op.create_index(op.f('ix_consumable_purchases_operation_id'), 'consumable_purchases', ['operation_id'], unique=False)
     op.create_index(op.f('ix_consumable_purchases_purchase_date'), 'consumable_purchases', ['purchase_date'], unique=False)
     op.create_table('transformation_personnel',
     sa.Column('id', sa.Integer(), nullable=False),
@@ -421,7 +510,9 @@ def upgrade() -> None:
     sa.Column('expense_id', sa.Integer(), nullable=True),
     sa.Column('notes', sa.String(length=500), nullable=True),
     sa.Column('created_at', sa.DateTime(), server_default=sa.text('now()'), nullable=False),
+    sa.Column('operation_id', sa.Integer(), nullable=False),
     sa.ForeignKeyConstraint(['expense_id'], ['expenses.id'], ondelete='SET NULL'),
+    sa.ForeignKeyConstraint(['operation_id'], ['operations.id'], ondelete='CASCADE'),
     sa.ForeignKeyConstraint(['personnel_id'], ['personnel.id'], ),
     sa.ForeignKeyConstraint(['transformation_id'], ['transformations.id'], ),
     sa.ForeignKeyConstraint(['wage_type_at_time_id'], ['wage_types.id'], ),
@@ -429,6 +520,7 @@ def upgrade() -> None:
     sa.UniqueConstraint('transformation_id', 'personnel_id', name='uq_transformation_personnel')
     )
     op.create_index(op.f('ix_transformation_personnel_assignment_date'), 'transformation_personnel', ['assignment_date'], unique=False)
+    op.create_index(op.f('ix_transformation_personnel_operation_id'), 'transformation_personnel', ['operation_id'], unique=False)
     op.create_index(op.f('ix_transformation_personnel_personnel_id'), 'transformation_personnel', ['personnel_id'], unique=False)
     op.create_index(op.f('ix_transformation_personnel_transformation_id'), 'transformation_personnel', ['transformation_id'], unique=False)
     op.create_table('consumption_allocations',
@@ -438,12 +530,15 @@ def upgrade() -> None:
     sa.Column('quantity_allocated', sa.Numeric(precision=10, scale=2), nullable=False),
     sa.Column('cost', sa.Numeric(precision=10, scale=2), nullable=False),
     sa.Column('created_at', sa.DateTime(), server_default=sa.text('now()'), nullable=False),
+    sa.Column('operation_id', sa.Integer(), nullable=False),
     sa.CheckConstraint('quantity_allocated > 0', name='check_allocation_positive'),
     sa.ForeignKeyConstraint(['consumption_id'], ['consumable_consumptions.id'], ),
+    sa.ForeignKeyConstraint(['operation_id'], ['operations.id'], ondelete='CASCADE'),
     sa.ForeignKeyConstraint(['purchase_id'], ['consumable_purchases.id'], ),
     sa.PrimaryKeyConstraint('id')
     )
     op.create_index(op.f('ix_consumption_allocations_consumption_id'), 'consumption_allocations', ['consumption_id'], unique=False)
+    op.create_index(op.f('ix_consumption_allocations_operation_id'), 'consumption_allocations', ['operation_id'], unique=False)
     op.create_index(op.f('ix_consumption_allocations_purchase_id'), 'consumption_allocations', ['purchase_id'], unique=False)
     # ### end Alembic commands ###
 
@@ -452,82 +547,113 @@ def downgrade() -> None:
     """Downgrade schema."""
     # ### commands auto generated by Alembic - please adjust! ###
     op.drop_index(op.f('ix_consumption_allocations_purchase_id'), table_name='consumption_allocations')
+    op.drop_index(op.f('ix_consumption_allocations_operation_id'), table_name='consumption_allocations')
     op.drop_index(op.f('ix_consumption_allocations_consumption_id'), table_name='consumption_allocations')
     op.drop_table('consumption_allocations')
     op.drop_index(op.f('ix_transformation_personnel_transformation_id'), table_name='transformation_personnel')
     op.drop_index(op.f('ix_transformation_personnel_personnel_id'), table_name='transformation_personnel')
+    op.drop_index(op.f('ix_transformation_personnel_operation_id'), table_name='transformation_personnel')
     op.drop_index(op.f('ix_transformation_personnel_assignment_date'), table_name='transformation_personnel')
     op.drop_table('transformation_personnel')
     op.drop_index(op.f('ix_consumable_purchases_purchase_date'), table_name='consumable_purchases')
+    op.drop_index(op.f('ix_consumable_purchases_operation_id'), table_name='consumable_purchases')
     op.drop_index(op.f('ix_consumable_purchases_consumable_id'), table_name='consumable_purchases')
     op.drop_index('idx_consumable_purchase_fifo', table_name='consumable_purchases')
     op.drop_table('consumable_purchases')
     op.drop_index(op.f('ix_transformation_vehicles_vehicle_id'), table_name='transformation_vehicles')
     op.drop_index(op.f('ix_transformation_vehicles_transformation_id'), table_name='transformation_vehicles')
+    op.drop_index(op.f('ix_transformation_vehicles_operation_id'), table_name='transformation_vehicles')
     op.drop_table('transformation_vehicles')
     op.drop_index(op.f('ix_transformation_outputs_transformation_id'), table_name='transformation_outputs')
+    op.drop_index(op.f('ix_transformation_outputs_operation_id'), table_name='transformation_outputs')
     op.drop_index(op.f('ix_transformation_outputs_batch_id'), table_name='transformation_outputs')
     op.drop_table('transformation_outputs')
     op.drop_index(op.f('ix_transformation_inputs_transformation_id'), table_name='transformation_inputs')
+    op.drop_index(op.f('ix_transformation_inputs_operation_id'), table_name='transformation_inputs')
     op.drop_index(op.f('ix_transformation_inputs_batch_id'), table_name='transformation_inputs')
     op.drop_table('transformation_inputs')
     op.drop_index(op.f('ix_sale_allocations_sale_id'), table_name='sale_allocations')
+    op.drop_index(op.f('ix_sale_allocations_operation_id'), table_name='sale_allocations')
     op.drop_index(op.f('ix_sale_allocations_batch_id'), table_name='sale_allocations')
     op.drop_table('sale_allocations')
+    op.drop_index(op.f('ix_expenses_operation_id'), table_name='expenses')
     op.drop_index(op.f('ix_expenses_date'), table_name='expenses')
     op.drop_table('expenses')
     op.drop_index(op.f('ix_batch_parents_parent_batch_id'), table_name='batch_parents')
+    op.drop_index(op.f('ix_batch_parents_operation_id'), table_name='batch_parents')
     op.drop_index(op.f('ix_batch_parents_child_batch_id'), table_name='batch_parents')
     op.drop_table('batch_parents')
+    op.drop_index(op.f('ix_vehicles_operation_id'), table_name='vehicles')
     op.drop_table('vehicles')
-    op.drop_table('user_roles')
-    op.drop_index(op.f('ix_sales_status'), table_name='sales')
-    op.drop_index(op.f('ix_sales_stage_id'), table_name='sales')
-    op.drop_index(op.f('ix_sales_sale_date'), table_name='sales')
-    op.drop_index(op.f('ix_sales_customer_id'), table_name='sales')
-    op.drop_index('idx_sale_date', table_name='sales')
-    op.drop_table('sales')
+    op.drop_index(op.f('ix_plantation_leases_operation_id'), table_name='plantation_leases')
     op.drop_table('plantation_leases')
     op.drop_index(op.f('ix_consumable_consumptions_transformation_id'), table_name='consumable_consumptions')
+    op.drop_index(op.f('ix_consumable_consumptions_operation_id'), table_name='consumable_consumptions')
     op.drop_index(op.f('ix_consumable_consumptions_consumption_date'), table_name='consumable_consumptions')
     op.drop_index(op.f('ix_consumable_consumptions_consumable_id'), table_name='consumable_consumptions')
     op.drop_index('idx_consumption_transform_consumable', table_name='consumable_consumptions')
     op.drop_table('consumable_consumptions')
+    op.drop_index(op.f('ix_batches_operation_id'), table_name='batches')
     op.drop_index(op.f('ix_batches_is_depleted'), table_name='batches')
     op.drop_index(op.f('ix_batches_batch_code'), table_name='batches')
     op.drop_table('batches')
-    op.drop_index(op.f('ix_approval_requests_status'), table_name='approval_requests')
-    op.drop_index(op.f('ix_approval_requests_requested_by_id'), table_name='approval_requests')
-    op.drop_table('approval_requests')
+    op.drop_index(op.f('ix_weather_operation_id'), table_name='weather')
     op.drop_index(op.f('ix_weather_location_id'), table_name='weather')
     op.drop_index(op.f('ix_weather_id'), table_name='weather')
     op.drop_index(op.f('ix_weather_fetched_at'), table_name='weather')
     op.drop_table('weather')
+    op.drop_table('user_roles')
+    op.drop_index(op.f('ix_transformations_to_date'), table_name='transformations')
+    op.drop_index(op.f('ix_transformations_operation_id'), table_name='transformations')
+    op.drop_index(op.f('ix_transformations_from_date'), table_name='transformations')
+    op.drop_table('transformations')
+    op.drop_index(op.f('ix_sales_status'), table_name='sales')
+    op.drop_index(op.f('ix_sales_stage_id'), table_name='sales')
+    op.drop_index(op.f('ix_sales_sale_date'), table_name='sales')
+    op.drop_index(op.f('ix_sales_operation_id'), table_name='sales')
+    op.drop_index(op.f('ix_sales_customer_id'), table_name='sales')
+    op.drop_index('idx_sale_date', table_name='sales')
+    op.drop_table('sales')
+    op.drop_index(op.f('ix_plantations_operation_id'), table_name='plantations')
+    op.drop_table('plantations')
+    op.drop_index(op.f('ix_personnel_operation_id'), table_name='personnel')
+    op.drop_table('personnel')
+    op.drop_index(op.f('ix_consumables_operation_id'), table_name='consumables')
+    op.drop_index(op.f('ix_consumables_name'), table_name='consumables')
+    op.drop_table('consumables')
+    op.drop_index(op.f('ix_approval_requests_status'), table_name='approval_requests')
+    op.drop_index(op.f('ix_approval_requests_requested_by_id'), table_name='approval_requests')
+    op.drop_index(op.f('ix_approval_requests_operation_id'), table_name='approval_requests')
+    op.drop_table('approval_requests')
+    op.drop_index(op.f('ix_wage_types_operation_id'), table_name='wage_types')
+    op.drop_table('wage_types')
+    op.drop_index(op.f('ix_users_operation_id'), table_name='users')
     op.drop_index(op.f('ix_users_id'), table_name='users')
     op.drop_index(op.f('ix_users_email'), table_name='users')
     op.drop_table('users')
-    op.drop_index(op.f('ix_transformations_to_date'), table_name='transformations')
-    op.drop_index(op.f('ix_transformations_from_date'), table_name='transformations')
-    op.drop_table('transformations')
-    op.drop_table('plantations')
-    op.drop_table('personnel')
-    op.drop_index(op.f('ix_consumables_name'), table_name='consumables')
-    op.drop_table('consumables')
-    op.drop_table('wage_types')
+    op.drop_index(op.f('ix_transformation_types_operation_id'), table_name='transformation_types')
     op.drop_table('transformation_types')
-    op.drop_index(op.f('ix_roles_name'), table_name='roles')
-    op.drop_index(op.f('ix_roles_id'), table_name='roles')
-    op.drop_table('roles')
+    op.drop_index(op.f('ix_locations_operation_id'), table_name='locations')
     op.drop_index(op.f('ix_locations_id'), table_name='locations')
     op.drop_index(op.f('ix_locations_city'), table_name='locations')
     op.drop_table('locations')
+    op.drop_index(op.f('ix_expense_categories_operation_id'), table_name='expense_categories')
     op.drop_index(op.f('ix_expense_categories_name'), table_name='expense_categories')
     op.drop_table('expense_categories')
     op.drop_index(op.f('ix_customers_phone'), table_name='customers')
+    op.drop_index(op.f('ix_customers_operation_id'), table_name='customers')
     op.drop_index(op.f('ix_customers_name'), table_name='customers')
     op.drop_table('customers')
+    op.drop_index(op.f('ix_consumable_categories_operation_id'), table_name='consumable_categories')
     op.drop_index(op.f('ix_consumable_categories_name'), table_name='consumable_categories')
     op.drop_table('consumable_categories')
+    op.drop_index(op.f('ix_batch_stages_operation_id'), table_name='batch_stages')
     op.drop_table('batch_stages')
+    op.drop_index(op.f('ix_roles_name'), table_name='roles')
+    op.drop_index(op.f('ix_roles_id'), table_name='roles')
+    op.drop_table('roles')
+    op.drop_index(op.f('ix_operations_slug'), table_name='operations')
+    op.drop_index(op.f('ix_operations_id'), table_name='operations')
+    op.drop_table('operations')
     op.drop_table('app_config')
     # ### end Alembic commands ###

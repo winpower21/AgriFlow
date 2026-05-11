@@ -3,6 +3,8 @@ from typing import List, Optional
 
 from sqlalchemy.orm import Session
 
+from ..core.operation_scope import require_operation_id
+
 from ..models.consumables import (
     Consumable,
     ConsumableCategory,
@@ -36,7 +38,7 @@ class ConsumableService:
         )
 
     def create_category(self, data: ConsumableCategoryCreate) -> ConsumableCategory:
-        obj = ConsumableCategory(**data.model_dump())
+        obj = ConsumableCategory(**data.model_dump(), operation_id=require_operation_id())
         self.db.add(obj)
         self.db.commit()
         self.db.refresh(obj)
@@ -66,7 +68,7 @@ class ConsumableService:
         return self.db.query(Consumable).filter(Consumable.id == consumable_id).first()
 
     def create(self, data: ConsumableCreate) -> Consumable:
-        obj = Consumable(**data.model_dump())
+        obj = Consumable(**data.model_dump(), operation_id=require_operation_id())
         self.db.add(obj)
         self.db.commit()
         self.db.refresh(obj)
@@ -113,10 +115,12 @@ class ConsumableService:
             .filter(ExpenseCategory.name.ilike("Consumables"))
             .first()
         )
+        op_id = require_operation_id()
         if not category:
             category = ExpenseCategory(
                 name="Consumables",
                 description="Expenses from consumable item purchases",
+                operation_id=op_id,
             )
             self.db.add(category)
             self.db.flush()
@@ -132,6 +136,7 @@ class ConsumableService:
             amount=total_amount,
             category_id=category.id,
             description=description,
+            operation_id=op_id,
         )
         self.db.add(expense)
         self.db.flush()  # populate expense.id before linking
@@ -140,7 +145,7 @@ class ConsumableService:
         purchase_data["consumable_id"] = consumable_id
         purchase_data["remaining_quantity"] = data.quantity  # starts fully available
         purchase_data["expense_id"] = expense.id
-        obj = ConsumablePurchase(**purchase_data)
+        obj = ConsumablePurchase(**purchase_data, operation_id=op_id)
         self.db.add(obj)
         self.db.commit()
         self.db.refresh(obj)
@@ -214,6 +219,7 @@ class ConsumableService:
             return "insufficient_stock"
 
         # Create consumption record
+        op_id = require_operation_id()
         consumption = ConsumableConsumption(
             transformation_id=transformation_id,
             consumable_id=consumable_id,
@@ -221,6 +227,7 @@ class ConsumableService:
             quantity_used=quantity_used,
             total_cost=D("0"),
             notes=notes,
+            operation_id=op_id,
         )
         self.db.add(consumption)
         self.db.flush()
@@ -249,6 +256,7 @@ class ConsumableService:
                 purchase_id=lot.id,
                 quantity_allocated=allocate,
                 cost=cost,
+                operation_id=op_id,
             )
             self.db.add(alloc)
             lot.remaining_quantity -= allocate

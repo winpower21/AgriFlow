@@ -6,13 +6,14 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy.sql import func
 
 from ..database import Base
+from .mixins import OperationScopedMixin
 
 if TYPE_CHECKING:
     from .plantation import Plantation
     from .weather import Weather
 
 
-class Location(Base):
+class Location(Base, OperationScopedMixin):
     """Location database model."""
 
     __tablename__ = "locations"

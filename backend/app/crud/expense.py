@@ -1,6 +1,7 @@
 from datetime import datetime
 from typing import List, Optional
 from sqlalchemy.orm import Session, joinedload
+from ..core.operation_scope import require_operation_id
 from ..models.expense import Expense
 from ..models.consumables import ConsumablePurchase
 from ..schemas.expense import ExpenseCreate, ExpenseUpdate
@@ -46,7 +47,7 @@ class ExpenseService:
         )
 
     def create(self, data: ExpenseCreate) -> Expense:
-        obj = Expense(**data.model_dump())
+        obj = Expense(**data.model_dump(), operation_id=require_operation_id())
         self.db.add(obj)
         self.db.commit()
         self.db.refresh(obj)

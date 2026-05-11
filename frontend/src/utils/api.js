@@ -5,6 +5,12 @@ import { useNotificationStore } from '@/stores/notification'
 
 const API_BASE = import.meta.env.VITE_API_BASE || "http://localhost:8000";
 
+const MEMBERSHIP_BLOCK_MESSAGES = [
+  'Account pending admin approval',
+  'Account access has been rejected',
+  'Account access has been revoked',
+];
+
 const api = axios.create({
   baseURL: API_BASE,
 });
@@ -45,14 +51,24 @@ api.interceptors.response.use(
 
     if (error.response?.status === 401) {
       const authStore = useAuthStore();
-
       authStore.logout();
-
-      // Redirect to login (if not already there)
       if (router.currentRoute.value.path !== "/login") {
         router.push("/login");
       }
       return Promise.reject(error)
+    }
+
+    if (error.response?.status === 403) {
+      const detail = error.response.data?.detail || ''
+      if (MEMBERSHIP_BLOCK_MESSAGES.includes(detail)) {
+        const authStore = useAuthStore()
+        authStore.logout()
+        if (router.currentRoute.value.path !== '/login') {
+          router.push({ name: 'login', query: { blocked: '1', reason: detail } })
+        }
+        return Promise.reject(error)
+      }
+      // Non-membership 403 (RBAC role check): fall through to generic handler
     }
 
     if (error.response) {

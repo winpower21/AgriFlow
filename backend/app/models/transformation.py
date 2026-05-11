@@ -30,6 +30,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy.sql.sqltypes import Boolean
 
 from ..database import Base
+from .mixins import OperationScopedMixin
 
 if TYPE_CHECKING:
     from .batch import Batch
@@ -40,7 +41,7 @@ if TYPE_CHECKING:
     from .vehicle import TransformationVehicle
 
 
-class TransformationType(Base):
+class TransformationType(Base, OperationScopedMixin):
     """
     Types of transformations/processing.
 
@@ -75,7 +76,7 @@ class TransformationType(Base):
     )
 
 
-class Transformation(Base):
+class Transformation(Base, OperationScopedMixin):
     """
     Records one processing event.
 
@@ -146,7 +147,7 @@ class Transformation(Base):
         return f"<Transformation(id={self.id}, type={type_name}, date={self.date})>"
 
 
-class TransformationInput(Base):
+class TransformationInput(Base, OperationScopedMixin):
     """
     Links input batches to a transformation.
 
@@ -188,7 +189,7 @@ class TransformationInput(Base):
         return f"<TransformationInput(transformation_id={self.transformation_id}, batch_id={self.batch_id}, weight={self.input_weight}kg)>"
 
 
-class TransformationOutput(Base):
+class TransformationOutput(Base, OperationScopedMixin):
     """
     Links output batches to a transformation.
 

@@ -6,10 +6,11 @@ updates, role changes, and reading user data from the database.  Follows the
 standard Base -> Create / Update / Schema (response) layering pattern.
 """
 
+import re
 from datetime import datetime
 from typing import List, Optional
 
-from pydantic import BaseModel, ConfigDict, EmailStr
+from pydantic import BaseModel, ConfigDict, EmailStr, field_validator
 
 from .role import Role
 
@@ -42,6 +43,48 @@ class UserCreate(UserBase):
     """
 
     password: str
+
+
+class NewOperationRegister(UserCreate):
+    """Registration payload for creating a new Operation.
+
+    The registrant becomes the admin of the new Operation.
+    ``operation_slug`` must be globally unique and contain only lowercase
+    alphanumeric characters and hyphens (no leading/trailing hyphens).
+    """
+
+    operation_name: str
+    operation_slug: str
+
+    @field_validator("operation_slug")
+    @classmethod
+    def validate_slug_format(cls, v: str) -> str:
+        if not re.match(r"^[a-z0-9]([a-z0-9-]*[a-z0-9])?$", v):
+            raise ValueError(
+                "Slug must be lowercase alphanumeric with hyphens only, "
+                "no leading or trailing hyphens (e.g. 'my-farm', 'acme-corp')"
+            )
+        return v
+
+
+class JoinOperationRegister(UserCreate):
+    """Registration payload for joining an existing Operation via invite code."""
+
+    invite_code: str
+
+
+class DemoRegister(NewOperationRegister):
+    """Registration payload for creating a demo Operation (DEPLOYMENT_MODE=demo).
+
+    Extends NewOperationRegister with optional lead-capture fields (phone,
+    UTM params) that are written to the Lead table for marketing follow-up.
+    """
+
+    phone: Optional[str] = None
+    source: Optional[str] = None
+    utm_source: Optional[str] = None
+    utm_medium: Optional[str] = None
+    utm_campaign: Optional[str] = None
 
 
 class UserUpdate(BaseModel):
@@ -83,6 +126,8 @@ class UserInDBBase(UserBase):
     id: int
     is_active: bool
     is_verified: bool
+    operation_id: int
+    membership_status: str
     created_at: datetime
     updated_at: Optional[datetime] = None
 

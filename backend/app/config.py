@@ -34,8 +34,6 @@ class Settings(BaseSettings):
     environment, external API keys, and application metadata.
     """
 
-    APP_NAME: str = "AgriFlow"
-
     # -- Database -------------------------------------------------------
     # Full SQLAlchemy connection URL, e.g.
     # ``postgresql+psycopg://user:pass@localhost:5432/agriflow``
@@ -64,6 +62,21 @@ class Settings(BaseSettings):
     # -- External API keys ----------------------------------------------
     OPENWEATHERMAP_API_KEY: str = ""  # Optional — weather data integration
     GOOGLE_MAPS_API_KEY: str = ""  # Optional — maps / geocoding
+
+    # -- Demo mode ------------------------------------------------------
+    # DEPLOYMENT_MODE=demo activates: lead capture, TTL-limited Operations,
+    # APScheduler sweeper, and the /demo/register endpoint.
+    # DEMO_DATABASE_URL — if set, used instead of DATABASE_URL in demo mode.
+    DEPLOYMENT_MODE: str = "production"  # "production" | "demo"
+    DEMO_TTL_MINUTES: int = 45           # How long a demo Operation lives
+    DEMO_DATABASE_URL: str = ""          # Optional separate DB for demo deployments
+
+    @property
+    def active_database_url(self) -> str:
+        """Return DEMO_DATABASE_URL in demo mode (if set), else DATABASE_URL."""
+        if self.DEPLOYMENT_MODE == "demo" and self.DEMO_DATABASE_URL:
+            return self.DEMO_DATABASE_URL
+        return self.DATABASE_URL
 
     # -- Application metadata -------------------------------------------
     # NOTE: APP_NAME is declared twice (above and here). The second

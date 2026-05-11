@@ -4,9 +4,10 @@ from sqlalchemy import String, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from ..database import Base
+from .mixins import OperationScopedMixin
 
 
-class Customer(Base):
+class Customer(Base, OperationScopedMixin):
     __tablename__ = "customers"
 
     id: Mapped[int] = mapped_column(primary_key=True)

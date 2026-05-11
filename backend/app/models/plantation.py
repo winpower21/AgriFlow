@@ -22,13 +22,14 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy.sql import func
 
 from ..database import Base
+from .mixins import OperationScopedMixin
 
 if TYPE_CHECKING:
     from .batch import Batch
     from .location import Location
 
 
-class Plantation(Base):
+class Plantation(Base, OperationScopedMixin):
     """
     Where material originates.
 
@@ -88,7 +89,7 @@ class Plantation(Base):
         return f"<Plantation(id={self.id}, name='{self.name}')>"
 
 
-class PlantationLease(Base):
+class PlantationLease(Base, OperationScopedMixin):
     """
     History of lease agreements.
 

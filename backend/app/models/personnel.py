@@ -26,6 +26,7 @@ from sqlalchemy import ForeignKey, Numeric, String, UniqueConstraint, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from ..database import Base
+from .mixins import OperationScopedMixin
 
 if TYPE_CHECKING:
     from .expense import Expense
@@ -38,7 +39,7 @@ class CalculationMethod(str, PyEnum):
     MONTHLY = "MONTHLY"
 
 
-class WageType(Base):
+class WageType(Base, OperationScopedMixin):
     """
     Personnel wage calculation types.
 
@@ -64,7 +65,7 @@ class WageType(Base):
     )
 
 
-class Personnel(Base):
+class Personnel(Base, OperationScopedMixin):
     """
     Workers/staff.
 
@@ -122,7 +123,7 @@ class Personnel(Base):
 #     wage_rate: Mapped[float] = mapped_column()
 
 
-class TransformationPersonnel(Base):
+class TransformationPersonnel(Base, OperationScopedMixin):
     """
     Personnel assignment to a transformation with frozen historical costs.
 

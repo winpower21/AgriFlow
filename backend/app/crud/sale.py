@@ -5,6 +5,8 @@ from typing import Optional
 from sqlalchemy import func
 from sqlalchemy.orm import Session, joinedload
 
+from ..core.operation_scope import require_operation_id
+
 from ..models.batch import Batch, BatchStage
 from ..models.customer import Customer
 from ..models.sales import Sale, SaleAllocation
@@ -130,6 +132,7 @@ class SaleService:
             payment_method=data.payment_method if (data.is_paid and is_admin) else None,
             paid_at=datetime.now(timezone.utc) if (data.is_paid and is_admin) else None,
             paid_by_id=user_id if (data.is_paid and is_admin) else None,
+            operation_id=require_operation_id(),
         )
         self.db.add(sale)
         self.db.flush()  # Get sale.id
@@ -197,6 +200,7 @@ class SaleService:
                 batch_id=batch.id,
                 quantity_allocated=alloc_qty,
                 cost_allocated=alloc_cost,
+                operation_id=require_operation_id(),
             )
             self.db.add(alloc)
 
@@ -266,6 +270,7 @@ class SaleService:
                 batch_id=batch.id,
                 quantity_allocated=alloc_qty,
                 cost_allocated=alloc_cost,
+                operation_id=require_operation_id(),
             )
             self.db.add(alloc)
 

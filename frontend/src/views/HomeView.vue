@@ -48,6 +48,11 @@
                                     Learn more
                                 </a>
                             </div>
+                            <div class="hero-join-cta animate-fade-in-up animate-delay-4">
+                                <RouterLink to="/register?mode=join" class="join-link">
+                                    Already have an invite code? Join an existing team →
+                                </RouterLink>
+                            </div>
                         </div>
                     </div>
                     <div
@@ -229,6 +234,9 @@
                 >
                     Get started free
                 </RouterLink>
+                <div class="mt-3">
+                    <RouterLink to="/register?mode=join" class="cta-join-link">Join an existing operation →</RouterLink>
+                </div>
             </div>
         </section>
 
@@ -561,6 +569,32 @@ const scrollTo = (id) => {
     color: var(--text-secondary);
     max-width: 460px;
     margin-bottom: 28px;
+}
+
+.join-link {
+    color: var(--sienna);
+    font-size: 0.88rem;
+    font-weight: 500;
+    text-decoration: none;
+}
+
+.join-link:hover {
+    opacity: 0.8;
+}
+
+.hero-join-cta {
+    margin-top: 12px;
+}
+
+.cta-join-link {
+    color: var(--sienna);
+    font-size: 0.88rem;
+    font-weight: 500;
+    text-decoration: none;
+}
+
+.cta-join-link:hover {
+    opacity: 0.8;
 }
 
 /* Footer */

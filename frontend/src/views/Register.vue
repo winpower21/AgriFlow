@@ -1,45 +1,100 @@
 <script setup>
-import { ref } from "vue";
-import { useRouter } from "vue-router";
+import { ref, watch } from "vue";
+import { useRouter, useRoute } from "vue-router";
 import { useAuthStore } from "@/stores/auth";
 
 const router = useRouter();
+const route = useRoute();
 const auth = useAuthStore();
 
-const form = ref({
-    full_name: "",
-    email: "",
-    password: "",
-    confirmPassword: "",
+const mode = ref(route.query.mode === 'join' ? 'join' : 'create');
+const operationName = ref('');
+const operationSlug = ref('');
+const slugManuallyEdited = ref(false);
+const inviteCode = ref(route.query.code || '');
+const fullName = ref('');
+const email = ref('');
+const password = ref('');
+const confirmPassword = ref('');
+const showPassword = ref(false);
+const loading = ref(false);
+const error = ref('');
+const slugError = ref('');
+
+const SLUG_REGEX = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?$/;
+
+function generateSlug(name) {
+    return name.toLowerCase().trim()
+        .replace(/[^a-z0-9\s-]/g, '')
+        .replace(/[\s_]+/g, '-')
+        .replace(/-+/g, '-')
+        .replace(/^-+|-+$/g, '');
+}
+
+watch(operationName, (val) => {
+    if (!slugManuallyEdited.value) operationSlug.value = generateSlug(val);
 });
 
-const error = ref("");
-const loading = ref(false);
-const showPassword = ref(false);
+function onSlugInput() {
+    slugManuallyEdited.value = true;
+    validateSlug();
+}
 
-async function handleRegister() {
-    error.value = "";
-
-    if (form.value.password !== form.value.confirmPassword) {
-        error.value = "Passwords do not match";
-        return;
+function validateSlug() {
+    if (!operationSlug.value) { slugError.value = ''; return false; }
+    if (!SLUG_REGEX.test(operationSlug.value)) {
+        slugError.value = 'Lowercase letters, numbers, hyphens only — no leading/trailing hyphens (e.g. "my-farm")';
+        return false;
     }
+    slugError.value = '';
+    return true;
+}
 
-    if (form.value.password.length < 8) {
-        error.value = "Password must be at least 8 characters";
-        return;
-    }
+function switchMode(newMode) {
+    mode.value = newMode;
+    error.value = '';
+    slugError.value = '';
+    router.replace({ query: { ...route.query, mode: newMode === 'create' ? undefined : 'join' } });
+}
 
+async function handleCreateOperation() {
+    error.value = '';
+    if (!validateSlug()) return;
+    if (password.value !== confirmPassword.value) { error.value = 'Passwords do not match'; return; }
+    if (password.value.length < 8) { error.value = 'Password must be at least 8 characters'; return; }
     loading.value = true;
     try {
         await auth.register({
-            full_name: form.value.full_name,
-            email: form.value.email,
-            password: form.value.password,
+            operation_name: operationName.value,
+            operation_slug: operationSlug.value,
+            full_name: fullName.value,
+            email: email.value,
+            password: password.value,
         });
-        router.push({ name: "login", query: { registered: "1" } });
+        router.push({ name: 'login', query: { registered: '1' } });
     } catch (e) {
-        error.value = e.message;
+        error.value = e.response?.data?.detail || e.message || 'Registration failed';
+    } finally {
+        loading.value = false;
+    }
+}
+
+async function handleJoinOperation() {
+    error.value = '';
+    if (password.value !== confirmPassword.value) { error.value = 'Passwords do not match'; return; }
+    if (password.value.length < 8) { error.value = 'Password must be at least 8 characters'; return; }
+    if (!inviteCode.value.trim()) { error.value = 'Invite code is required'; return; }
+    loading.value = true;
+    try {
+        await auth.joinOperation({
+            invite_code: inviteCode.value.trim(),
+            full_name: fullName.value,
+            email: email.value,
+            password: password.value,
+        });
+        router.push({ name: 'login', query: { pending: '1' } });
+    } catch (e) {
+        error.value = e.response?.data?.detail || e.message || 'Join failed';
     } finally {
         loading.value = false;
     }
@@ -64,9 +119,13 @@ async function handleRegister() {
                                 </span>
                                 <span class="brand-text">AgriFlow</span>
                             </RouterLink>
-                            <h2 class="auth-title">Create your account</h2>
+                            <h2 class="auth-title">
+                                {{ mode === 'create' ? 'Create your operation' : 'Join an operation' }}
+                            </h2>
                             <p class="auth-subtitle">
-                                Start managing your operations in minutes
+                                {{ mode === 'create'
+                                    ? 'Set up your farm or processing unit'
+                                    : 'Your request will be reviewed by the operation admin' }}
                             </p>
                         </div>
 
@@ -80,22 +139,61 @@ async function handleRegister() {
                             <span class="small">{{ error }}</span>
                         </div>
 
-                        <!-- Form -->
+                        <!-- Create Operation Form -->
                         <form
-                            @submit.prevent="handleRegister"
+                            v-if="mode === 'create'"
+                            @submit.prevent="handleCreateOperation"
                             class="auth-form"
                         >
                             <div class="mb-3">
-                                <label for="fullName" class="form-label"
-                                    >Full name</label
-                                >
+                                <label for="operationName" class="form-label">Operation name</label>
+                                <div class="input-group">
+                                    <span class="input-group-text input-icon">
+                                        <i class="bi bi-building"></i>
+                                    </span>
+                                    <input
+                                        id="operationName"
+                                        v-model="operationName"
+                                        type="text"
+                                        class="form-control"
+                                        placeholder="Green Valley Farm"
+                                        required
+                                        autocomplete="organization"
+                                    />
+                                </div>
+                            </div>
+
+                            <div class="mb-3">
+                                <label for="operationSlug" class="form-label">Operation URL slug</label>
+                                <div class="input-group">
+                                    <span class="input-group-text input-icon">
+                                        <i class="bi bi-link-45deg"></i>
+                                    </span>
+                                    <input
+                                        id="operationSlug"
+                                        v-model="operationSlug"
+                                        type="text"
+                                        class="form-control"
+                                        :class="{ 'is-invalid': slugError }"
+                                        placeholder="green-valley-farm"
+                                        required
+                                        autocomplete="off"
+                                        @input="onSlugInput"
+                                    />
+                                </div>
+                                <div v-if="slugError" class="slug-error-msg">{{ slugError }}</div>
+                                <div v-else class="slug-hint">Lowercase letters, numbers, and hyphens only</div>
+                            </div>
+
+                            <div class="mb-3">
+                                <label for="fullNameCreate" class="form-label">Full name</label>
                                 <div class="input-group">
                                     <span class="input-group-text input-icon">
                                         <i class="bi bi-person"></i>
                                     </span>
                                     <input
-                                        id="fullName"
-                                        v-model="form.full_name"
+                                        id="fullNameCreate"
+                                        v-model="fullName"
                                         type="text"
                                         class="form-control"
                                         placeholder="John Doe"
@@ -106,16 +204,14 @@ async function handleRegister() {
                             </div>
 
                             <div class="mb-3">
-                                <label for="email" class="form-label"
-                                    >Email address</label
-                                >
+                                <label for="emailCreate" class="form-label">Email address</label>
                                 <div class="input-group">
                                     <span class="input-group-text input-icon">
                                         <i class="bi bi-envelope"></i>
                                     </span>
                                     <input
-                                        id="email"
-                                        v-model="form.email"
+                                        id="emailCreate"
+                                        v-model="email"
                                         type="email"
                                         class="form-control"
                                         placeholder="you@example.com"
@@ -126,19 +222,15 @@ async function handleRegister() {
                             </div>
 
                             <div class="mb-3">
-                                <label for="password" class="form-label"
-                                    >Password</label
-                                >
+                                <label for="passwordCreate" class="form-label">Password</label>
                                 <div class="input-group">
                                     <span class="input-group-text input-icon">
                                         <i class="bi bi-lock"></i>
                                     </span>
                                     <input
-                                        id="password"
-                                        v-model="form.password"
-                                        :type="
-                                            showPassword ? 'text' : 'password'
-                                        "
+                                        id="passwordCreate"
+                                        v-model="password"
+                                        :type="showPassword ? 'text' : 'password'"
                                         class="form-control"
                                         placeholder="At least 8 characters"
                                         required
@@ -150,32 +242,21 @@ async function handleRegister() {
                                         @click="showPassword = !showPassword"
                                         tabindex="-1"
                                     >
-                                        <i
-                                            class="bi"
-                                            :class="
-                                                showPassword
-                                                    ? 'bi-eye-slash'
-                                                    : 'bi-eye'
-                                            "
-                                        ></i>
+                                        <i class="bi" :class="showPassword ? 'bi-eye-slash' : 'bi-eye'"></i>
                                     </button>
                                 </div>
                             </div>
 
                             <div class="mb-4">
-                                <label for="confirmPassword" class="form-label"
-                                    >Confirm password</label
-                                >
+                                <label for="confirmPasswordCreate" class="form-label">Confirm password</label>
                                 <div class="input-group">
                                     <span class="input-group-text input-icon">
                                         <i class="bi bi-shield-check"></i>
                                     </span>
                                     <input
-                                        id="confirmPassword"
-                                        v-model="form.confirmPassword"
-                                        :type="
-                                            showPassword ? 'text' : 'password'
-                                        "
+                                        id="confirmPasswordCreate"
+                                        v-model="confirmPassword"
+                                        :type="showPassword ? 'text' : 'password'"
                                         class="form-control"
                                         placeholder="Repeat your password"
                                         required
@@ -189,28 +270,142 @@ async function handleRegister() {
                                 class="btn btn-moss w-100 py-2 rounded-pill"
                                 :disabled="loading"
                             >
-                                <span
-                                    v-if="loading"
-                                    class="spinner-border spinner-border-sm me-2"
-                                ></span>
-                                {{
-                                    loading
-                                        ? "Creating account..."
-                                        : "Create account"
-                                }}
+                                <span v-if="loading" class="spinner-border spinner-border-sm me-2"></span>
+                                {{ loading ? 'Creating...' : 'Create operation' }}
+                            </button>
+                        </form>
+
+                        <!-- Join Operation Form -->
+                        <form
+                            v-else
+                            @submit.prevent="handleJoinOperation"
+                            class="auth-form"
+                        >
+                            <div class="mb-3">
+                                <label for="inviteCode" class="form-label">Invite code</label>
+                                <div class="input-group">
+                                    <span class="input-group-text input-icon">
+                                        <i class="bi bi-key"></i>
+                                    </span>
+                                    <input
+                                        id="inviteCode"
+                                        v-model="inviteCode"
+                                        type="text"
+                                        class="form-control"
+                                        placeholder="Enter invite code"
+                                        required
+                                        autocomplete="off"
+                                    />
+                                </div>
+                            </div>
+
+                            <div class="mb-3">
+                                <label for="fullNameJoin" class="form-label">Full name</label>
+                                <div class="input-group">
+                                    <span class="input-group-text input-icon">
+                                        <i class="bi bi-person"></i>
+                                    </span>
+                                    <input
+                                        id="fullNameJoin"
+                                        v-model="fullName"
+                                        type="text"
+                                        class="form-control"
+                                        placeholder="John Doe"
+                                        required
+                                        autocomplete="name"
+                                    />
+                                </div>
+                            </div>
+
+                            <div class="mb-3">
+                                <label for="emailJoin" class="form-label">Email address</label>
+                                <div class="input-group">
+                                    <span class="input-group-text input-icon">
+                                        <i class="bi bi-envelope"></i>
+                                    </span>
+                                    <input
+                                        id="emailJoin"
+                                        v-model="email"
+                                        type="email"
+                                        class="form-control"
+                                        placeholder="you@example.com"
+                                        required
+                                        autocomplete="email"
+                                    />
+                                </div>
+                            </div>
+
+                            <div class="mb-3">
+                                <label for="passwordJoin" class="form-label">Password</label>
+                                <div class="input-group">
+                                    <span class="input-group-text input-icon">
+                                        <i class="bi bi-lock"></i>
+                                    </span>
+                                    <input
+                                        id="passwordJoin"
+                                        v-model="password"
+                                        :type="showPassword ? 'text' : 'password'"
+                                        class="form-control"
+                                        placeholder="At least 8 characters"
+                                        required
+                                        autocomplete="new-password"
+                                    />
+                                    <button
+                                        type="button"
+                                        class="input-group-text input-icon toggle-pw"
+                                        @click="showPassword = !showPassword"
+                                        tabindex="-1"
+                                    >
+                                        <i class="bi" :class="showPassword ? 'bi-eye-slash' : 'bi-eye'"></i>
+                                    </button>
+                                </div>
+                            </div>
+
+                            <div class="mb-4">
+                                <label for="confirmPasswordJoin" class="form-label">Confirm password</label>
+                                <div class="input-group">
+                                    <span class="input-group-text input-icon">
+                                        <i class="bi bi-shield-check"></i>
+                                    </span>
+                                    <input
+                                        id="confirmPasswordJoin"
+                                        v-model="confirmPassword"
+                                        :type="showPassword ? 'text' : 'password'"
+                                        class="form-control"
+                                        placeholder="Repeat your password"
+                                        required
+                                        autocomplete="new-password"
+                                    />
+                                </div>
+                            </div>
+
+                            <button
+                                type="submit"
+                                class="btn btn-moss w-100 py-2 rounded-pill"
+                                :disabled="loading"
+                            >
+                                <span v-if="loading" class="spinner-border spinner-border-sm me-2"></span>
+                                {{ loading ? 'Joining...' : 'Join operation' }}
                             </button>
                         </form>
 
                         <!-- Footer -->
                         <div class="auth-footer text-center">
-                            <span class="text-secondary small"
-                                >Already have an account?</span
-                            >
-                            <RouterLink
-                                to="/login"
-                                class="ms-1 small fw-semibold"
-                                >Sign in</RouterLink
-                            >
+                            <a
+                                v-if="mode === 'create'"
+                                href="#"
+                                class="mode-switch-link"
+                                @click.prevent="switchMode('join')"
+                            >Have an invite code? Join an existing team →</a>
+                            <a
+                                v-else
+                                href="#"
+                                class="mode-switch-link"
+                                @click.prevent="switchMode('create')"
+                            >Create a new operation →</a>
+
+                            <span class="text-secondary small">Already have an account?</span>
+                            <RouterLink to="/login" class="ms-1 small fw-semibold">Sign in</RouterLink>
                         </div>
                     </div>
                 </div>
@@ -345,6 +540,33 @@ async function handleRegister() {
     border: 1px solid rgba(181, 105, 77, 0.2);
     color: var(--sienna);
     border-radius: 10px;
+}
+
+.slug-hint {
+    font-size: 0.75rem;
+    color: var(--text-secondary);
+    margin-top: 4px;
+}
+
+.slug-error-msg {
+    font-size: 0.75rem;
+    color: var(--sienna);
+    margin-top: 4px;
+}
+
+.mode-switch-link {
+    display: block;
+    font-size: 0.82rem;
+    font-weight: 500;
+    color: var(--sienna);
+    text-decoration: none;
+    margin-bottom: 10px;
+    text-align: center;
+}
+
+.mode-switch-link:hover {
+    color: var(--sienna-light, var(--sienna));
+    opacity: 0.85;
 }
 
 @media (max-width: 575.98px) {

@@ -31,6 +31,7 @@ from app.config import settings
 from app.core.security import create_access_token
 from app.crud import UserService
 from app.database import get_db
+from app.models.operation import Operation
 from app.schemas import TokenWithUser
 
 # No authentication dependency — this router issues tokens to unauthenticated callers.
@@ -66,16 +67,24 @@ def login_for_access_token(
             detail="Your account is not active. Please contact an administrator.",
         )
 
-    # Build a JWT whose payload is {"user": <int>} with a configurable expiry
+    # Build a JWT whose payload is {"user": <int>, "operation_id": <int>} with a configurable expiry
     access_token_expires = timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES)
     access_token = create_access_token(
-        data={"user": user.id}, expires_delta=access_token_expires
+        data={"user": user.id, "operation_id": user.operation_id},
+        expires_delta=access_token_expires,
     )
 
-    print(user.roles)  # Debug log — TODO: remove or replace with proper logging
+    # Include operation expires_at for demo deployments so the frontend
+    # can persist a stable session countdown across login/logout cycles.
+    operation = db.query(Operation).filter(Operation.id == user.operation_id).first()
+    operation_expires_at = None
+    if operation and operation.expires_at:
+        from datetime import timezone as _tz
+        dt = operation.expires_at
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=_tz.utc)
+        operation_expires_at = dt.isoformat()
 
-    # Response includes the token plus a lightweight user summary so the
-    # frontend can populate its auth store without an extra /me request.
     return {
         "access_token": access_token,
         "token_type": "bearer",
@@ -84,5 +93,7 @@ def login_for_access_token(
             "email": user.email,
             "full_name": user.full_name,
             "role": [role.name for role in user.roles],
+            "operation_id": user.operation_id,
+            "operation_expires_at": operation_expires_at,
         },
     }

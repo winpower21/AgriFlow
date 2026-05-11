@@ -35,6 +35,8 @@ from typing import List, Optional, Union
 
 from sqlalchemy.orm import Session
 
+from ..core.operation_scope import require_operation_id
+
 from ..models.batch import BatchStage
 from ..models.expense import ExpenseCategory
 from ..models.personnel import WageType
@@ -123,7 +125,7 @@ class SettingsService:
         self, data: TransformationTypeCreate
     ) -> TransformationType:
         """Create a new transformation type from the validated schema."""
-        obj = TransformationType(**data.model_dump())
+        obj = TransformationType(**data.model_dump(), operation_id=require_operation_id())
         self.db.add(obj)
         self.db.commit()
         self.db.refresh(obj)
@@ -170,7 +172,7 @@ class SettingsService:
 
     def create_wage_type(self, data: WageTypeCreate) -> WageType:
         """Create a new wage type from the validated schema."""
-        obj = WageType(**data.model_dump())
+        obj = WageType(**data.model_dump(), operation_id=require_operation_id())
         self.db.add(obj)
         self.db.commit()
         self.db.refresh(obj)
@@ -217,7 +219,7 @@ class SettingsService:
 
     def create_batch_stage(self, data: BatchStageCreate) -> BatchStage:
         """Create a new batch stage from the validated schema."""
-        obj = BatchStage(**data.model_dump())
+        obj = BatchStage(**data.model_dump(), operation_id=require_operation_id())
         self.db.add(obj)
         self.db.commit()
         self.db.refresh(obj)
@@ -356,7 +358,7 @@ class SettingsService:
 
     def create_expense_category(self, data: ExpenseCategoryCreate) -> ExpenseCategory:
         """Create a new expense category from the validated schema."""
-        obj = ExpenseCategory(**data.model_dump())
+        obj = ExpenseCategory(**data.model_dump(), operation_id=require_operation_id())
         self.db.add(obj)
         self.db.commit()
         self.db.refresh(obj)

@@ -6,13 +6,14 @@ from sqlalchemy import ForeignKey, Numeric, String, UniqueConstraint, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from ..database import Base
+from .mixins import OperationScopedMixin
 
 if TYPE_CHECKING:
     from .consumables import Consumable
     from .transformation import Transformation
 
 
-class Vehicle(Base):
+class Vehicle(Base, OperationScopedMixin):
     """Vehicles used in operations"""
 
     __tablename__ = "vehicles"
@@ -36,7 +37,7 @@ class Vehicle(Base):
         return f"<Vehicle(id={self.id}, number='{self.number}')>"
 
 
-class TransformationVehicle(Base):
+class TransformationVehicle(Base, OperationScopedMixin):
     """Vehicle usage in a transformation"""
 
     __tablename__ = "transformation_vehicles"

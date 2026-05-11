@@ -6,13 +6,14 @@ from sqlalchemy import CheckConstraint, ForeignKey, Index, Numeric, String, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from ..database import Base
+from .mixins import OperationScopedMixin
 
 if TYPE_CHECKING:
     from .transformation import Transformation
     from .expense import Expense
 
 
-class ConsumableCategory(Base):
+class ConsumableCategory(Base, OperationScopedMixin):
     __tablename__ = "consumable_categories"
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -26,7 +27,7 @@ class ConsumableCategory(Base):
         return f"<ConsumableCategory(id={self.id}, name='{self.name}')>"
 
 
-class Consumable(Base):
+class Consumable(Base, OperationScopedMixin):
     """
     Consumable items - defines the item ONLY.
     NO stock quantity or price stored here!
@@ -62,7 +63,7 @@ class Consumable(Base):
         return f"<Consumable(id={self.id}, name='{self.name}', unit='{self.unit}')>"
 
 
-class ConsumablePurchase(Base):
+class ConsumablePurchase(Base, OperationScopedMixin):
     """
     Tracks each purchase of consumable items.
     Each purchase is a "lot" that will be consumed in FIFO order.
@@ -128,7 +129,7 @@ class ConsumablePurchase(Base):
         return f"<ConsumablePurchase(id={self.id}, item='{self.consumable.name}', date={self.purchase_date.date()}, qty={self.quantity}, remaining={self.remaining_quantity}, cost=₹{self.unit_cost})>"
 
 
-class ConsumableConsumption(Base):
+class ConsumableConsumption(Base, OperationScopedMixin):
     """
     Tracks consumption of consumables in transformations.
     Each consumption is allocated to specific purchase lots via ConsumptionAllocation (FIFO).
@@ -178,7 +179,7 @@ class ConsumableConsumption(Base):
         return f"<ConsumableConsumption(id={self.id}, item='{self.consumable.name}', qty={self.quantity_used}, cost=₹{self.total_cost})>"
 
 
-class ConsumptionAllocation(Base):
+class ConsumptionAllocation(Base, OperationScopedMixin):
     """
     Links a consumption to specific purchase lots (FIFO allocation).
     This is the key to FIFO inventory management.

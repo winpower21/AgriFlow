@@ -7,6 +7,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy.types import Numeric, String
 
 from ..database import Base
+from .mixins import OperationScopedMixin
 
 if TYPE_CHECKING:
     from .batch import Batch, BatchStage
@@ -14,7 +15,7 @@ if TYPE_CHECKING:
     from .user import User
 
 
-class Sale(Base):
+class Sale(Base, OperationScopedMixin):
     """Sales transaction. Allocated to specific batches via SaleAllocation (FIFO or manual)."""
 
     __tablename__ = "sales"
@@ -82,7 +83,7 @@ class Sale(Base):
         return f"<Sale(id={self.id}, date={self.sale_date.date()}, qty={self.quantity_sold}kg, status={self.status})>"
 
 
-class SaleAllocation(Base):
+class SaleAllocation(Base, OperationScopedMixin):
     """Links a sale to specific batches (FIFO or manual allocation)."""
 
     __tablename__ = "sale_allocations"

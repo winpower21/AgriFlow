@@ -35,11 +35,13 @@ from jose import JWTError, jwt
 from sqlalchemy.orm import Session
 
 from app.config import settings
+from app.core.operation_scope import current_operation_id
 from app.crud import UserService
 
 # from app.crud.user import get_user, get_user_roles   # Legacy import (now using UserService)
 from app.database import get_db
 from app.models import User
+from app.models.user import MembershipStatus
 
 # ---------------------------------------------------------------------------
 # OAuth2 token extraction scheme
@@ -52,55 +54,64 @@ oauth2_scheme = OAuth2PasswordBearer(tokenUrl="auth/login")
 # ---------------------------------------------------------------------------
 # Core authentication dependency
 # ---------------------------------------------------------------------------
-def get_current_user(
+async def get_current_user(
     token: Annotated[str, Depends(oauth2_scheme)],
     db: Session = Depends(get_db),
 ) -> User:
     """
     Validate the JWT Bearer token and return the authenticated ``User``.
 
+    This dependency is **async** so that ``current_operation_id.set()`` runs
+    in the async task's context rather than a thread-pool copy. Sync route
+    handlers run in anyio worker threads that inherit the async task's context,
+    so the ContextVar is visible to them only when it is set here (async).
+
     Steps:
         1. Decode the token using the application secret and algorithm.
-        2. Extract the ``"user"`` claim (contains the user's primary-key id,
-           stored as an int but transported as a string in the JWT payload).
-        3. Look up the user in the database via ``UserService.get_user``.
-        4. Raise ``HTTP 401`` if any step fails.
+        2. Extract the ``"user"`` and ``"operation_id"`` claims from the JWT.
+        3. Set ``current_operation_id`` ContextVar for downstream scoping.
+        4. Look up the user in the database via ``UserService.get_user``.
+        5. Raise ``HTTP 401`` if any step fails, ``HTTP 403`` for non-ACTIVE accounts.
 
     Returns:
         The ``User`` ORM instance for the authenticated caller.
     """
-    # Pre-build the 401 response so it can be raised from multiple places
     credentials_exception = HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
         detail="Could not validate credentials",
         headers={"WWW-Authenticate": "Bearer"},
     )
     try:
-        print(f"DEBUG get_current_user: token received = {token[:20]}...")
-        # Decode and verify signature + expiration in one step
         payload = jwt.decode(
             token, settings.SECRET_KEY, algorithms=[settings.ALGORITHM]
         )
-        print(f"DEBUG get_current_user: payload = {payload}")
-
-        # The ``"user"`` key holds the user's database ID (set during login
-        # in ``create_access_token({"user": user.id})``).
-        id: str = payload.get("user")
-        if id is None:
-            print("DEBUG get_current_user: FAIL - 'user' key not in payload")
+        user_id = payload.get("user")
+        op_id = payload.get("operation_id")
+        if user_id is None or op_id is None:
             raise credentials_exception
-    except JWTError as e:
-        # Covers expired tokens, tampered signatures, malformed JWTs, etc.
-        print(f"DEBUG get_current_user: FAIL - JWTError: {e}")
+    except JWTError:
         raise credentials_exception
 
-    # Fetch the full user record from the database
+    # Set scoping context in the async task's ContextVar so it propagates
+    # correctly when anyio copies the context into sync route handler threads.
+    current_operation_id.set(int(op_id))
+
     user_service = UserService(db)
-    user = user_service.get_user(user_id=int(id))
+    user = user_service.get_user(user_id=int(user_id))
     if user is None:
-        print(f"DEBUG get_current_user: FAIL - no user found for id={id}")
         raise credentials_exception
-    print(f"DEBUG get_current_user: SUCCESS - user={user.email}")
+
+    _membership_errors = {
+        MembershipStatus.PENDING: "Account pending admin approval",
+        MembershipStatus.REJECTED: "Account access has been rejected",
+        MembershipStatus.REVOKED: "Account access has been revoked",
+    }
+    if user.membership_status != MembershipStatus.ACTIVE:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=_membership_errors.get(user.membership_status, "Account access denied"),
+        )
+
     return user
 
 

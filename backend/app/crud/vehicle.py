@@ -2,6 +2,7 @@ from typing import List, Optional
 
 from sqlalchemy.orm import Session, joinedload
 
+from ..core.operation_scope import require_operation_id
 from ..models.vehicle import Vehicle
 from ..schemas.vehicle import VehicleCreate, VehicleUpdate
 
@@ -32,7 +33,7 @@ class VehicleService:
         return self._load(vehicle_id)
 
     def create(self, data: VehicleCreate) -> Vehicle:
-        obj = Vehicle(**data.model_dump())
+        obj = Vehicle(**data.model_dump(), operation_id=require_operation_id())
         self.db.add(obj)
         self.db.commit()
         self.db.refresh(obj)

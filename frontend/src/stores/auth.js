@@ -1,7 +1,18 @@
 import { ref, computed } from "vue";
 import { defineStore } from "pinia";
+import api from "@/utils/api";
+import { useDemoStore } from "@/stores/demo";
 
 const API_BASE = import.meta.env.VITE_API_BASE || "http://localhost:8000";
+
+const DEMO_EXPIRES_KEY = "demo_expires_at";
+
+function persistDemoExpiry(isoString) {
+  // Only store once — never overwrite so timer survives login/logout cycles
+  if (isoString && !localStorage.getItem(DEMO_EXPIRES_KEY)) {
+    localStorage.setItem(DEMO_EXPIRES_KEY, isoString);
+  }
+}
 
 export const useAuthStore = defineStore("auth", () => {
   const token = ref(localStorage.getItem("token") || null);
@@ -37,6 +48,9 @@ export const useAuthStore = defineStore("auth", () => {
     localStorage.removeItem("token");
     localStorage.removeItem("user");
     localStorage.removeItem("userRoles");
+    // Keep demo_expires_at — timer must survive logout/login
+    const demo = useDemoStore();
+    demo.resumeCountdown();
   }
 
   async function login(email, password) {
@@ -57,22 +71,25 @@ export const useAuthStore = defineStore("auth", () => {
 
     const data = await res.json();
     setAuth(data.access_token, data.user);
+
+    // Persist operation expiry once (never overwrites existing value)
+    persistDemoExpiry(data.user?.operation_expires_at);
+    const demo = useDemoStore();
+    demo.resumeCountdown();
+
     return data;
   }
 
   async function register(payload) {
-    const res = await fetch(`${API_BASE}/users/register`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
-    });
+    const demo = useDemoStore();
+    const endpoint = demo.isDemoDeployment ? "/demo/register" : "/users/register";
+    const res = await api.post(endpoint, payload);
+    return res.data;
+  }
 
-    if (!res.ok) {
-      const err = await res.json();
-      throw new Error(err.detail || "Registration failed");
-    }
-
-    return await res.json();
+  async function joinOperation(payload) {
+    const res = await api.post("/users/join", payload);
+    return res.data;
   }
 
   return {
@@ -84,6 +101,7 @@ export const useAuthStore = defineStore("auth", () => {
     name,
     login,
     register,
+    joinOperation,
     logout,
     setAuth,
   };

@@ -6,6 +6,7 @@ from sqlalchemy import ForeignKey, Numeric, String, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from ..database import Base
+from .mixins import OperationScopedMixin
 
 if TYPE_CHECKING:
     from .personnel import Personnel
@@ -14,7 +15,7 @@ if TYPE_CHECKING:
     from .vehicle import Vehicle
 
 
-class ExpenseCategory(Base):
+class ExpenseCategory(Base, OperationScopedMixin):
     """Categories for expenses (e.g., 'Fuel', 'Maintenance', 'Rent', 'Utilities')"""
 
     __tablename__ = "expense_categories"
@@ -30,7 +31,7 @@ class ExpenseCategory(Base):
         return f"<ExpenseCategory(name='{self.name}')>"
 
 
-class Expense(Base):
+class Expense(Base, OperationScopedMixin):
     """
     General expenses tracking.
     Can be linked to specific assets (Plantation, Vehicle) or general overhead.

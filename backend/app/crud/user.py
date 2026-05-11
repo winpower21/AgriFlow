@@ -9,9 +9,9 @@ Key design decisions:
     to detect an empty user table and delegates to ``create_admin_user()``
     instead of ``create_user()`` for the very first registration, ensuring
     the system always has at least one admin.
-  - **Dual role tracking**: Each user carries both a scalar ``role_id`` FK
-    (for quick lookups) and a many-to-many ``roles`` relationship (for
-    flexibility). ``change_user_role()`` keeps both in sync.
+  - **Role tracking**: Each user has a many-to-many ``roles`` relationship
+    via the ``user_roles`` association table. ``change_user_role()`` replaces
+    the user's role list.
   - **Password hashing**: Plaintext passwords are hashed via bcrypt
     (``get_password_hash``) before storage. The raw password never reaches
     the database.
@@ -21,11 +21,13 @@ from typing import List, Optional
 
 from sqlalchemy.orm import Session
 
+from ..core.operation_scope import require_operation_id
 from ..core.security import (
     get_password_hash,
     verify_password,
 )
 from ..models import Role, User
+from ..models.user import MembershipStatus
 from ..schemas import User as UserSchema
 from ..schemas import UserCreate, UserUpdate
 
@@ -57,8 +59,9 @@ class UserService:
         return self.db.query(User).filter(User.email == email).first()
 
     def get_users(self, skip: int = 0, limit: int = 100) -> List[UserSchema]:
-        """Get a list of users with pagination."""
-        return self.db.query(User).offset(skip).limit(limit).all()
+        """Get a list of users with pagination, scoped to the current operation."""
+        op_id = require_operation_id()
+        return self.db.query(User).filter(User.operation_id == op_id).offset(skip).limit(limit).all()
 
     def get_user_count(self) -> int:
         """Get the total number of users.
@@ -91,10 +94,10 @@ class UserService:
         produce the intended SQL filter. Consider ``User.is_verified == False``
         for a correct SQLAlchemy boolean filter.
         """
-        return self.db.query(User).filter(not User.is_verified).order_by(User.id).all()
+        return self.db.query(User).filter(User.is_verified == False).order_by(User.id).all()
 
-    def create_user(self, user: UserCreate) -> UserSchema:
-        """Create a new user with the default 'manager' role."""
+    def create_user(self, user: UserCreate, operation_id: int) -> UserSchema:
+        """Create a new manager-role user in PENDING state for an existing Operation."""
         hashed_password = get_password_hash(user.password)
         default_role = self.db.query(Role).filter(Role.name == "manager").first()
         if not default_role:
@@ -103,7 +106,8 @@ class UserService:
             email=user.email,
             full_name=user.full_name,
             hashed_password=hashed_password,
-            role_id=default_role.id,
+            operation_id=operation_id,
+            membership_status=MembershipStatus.PENDING,
         )
         db_user.roles.append(default_role)
         self.db.add(db_user)
@@ -111,34 +115,31 @@ class UserService:
         self.db.refresh(db_user)
         return db_user
 
-    def create_admin_user(self, user: UserCreate) -> UserSchema:
-        """Create a new admin user — used for the first-user-as-admin pattern.
-
-        When the system has zero registered users, this method is called
-        instead of ``create_user()`` so the first account is automatically
-        granted the 'admin' role and set as active (``is_active=True``),
-        bypassing any verification step.
-        """
-        print(f"DEBUG: Password length: {len(user.password)}")
+    def create_admin_user(self, user: UserCreate, operation_id: int) -> UserSchema:
+        """Create the founding admin for an Operation — ACTIVE immediately."""
         hashed_password = get_password_hash(user.password)
-        # Fetch the 'admin' role — seeded at application startup
-        default_role = self.db.query(Role).filter(Role.name == "admin").first()
+        admin_role = self.db.query(Role).filter(Role.name == "admin").first()
+        if not admin_role:
+            raise ValueError("'admin' role not found in database")
         db_user = User(
             email=user.email,
             hashed_password=hashed_password,
             full_name=user.full_name,
             is_active=True,
             is_verified=True,
-            role_id=default_role.id,
+            operation_id=operation_id,
+            membership_status=MembershipStatus.ACTIVE,
         )
-        if default_role:
-            # Append to many-to-many relationship for role-based access checks
-            db_user.roles.append(default_role)
-
+        db_user.roles.append(admin_role)
         self.db.add(db_user)
         self.db.commit()
         self.db.refresh(db_user)
         return db_user
+
+    def _get_user_in_operation(self, user_id: int) -> Optional[User]:
+        """Get a user by ID scoped to the current operation. Used by admin mutation methods."""
+        op_id = require_operation_id()
+        return self.db.query(User).filter(User.id == user_id, User.operation_id == op_id).first()
 
     def update_user(self, user_id: int, user: UserUpdate) -> Optional[UserSchema]:
         """Update a user's mutable fields.
@@ -148,7 +149,7 @@ class UserService:
         ``password`` field, it is hashed before storage and mapped to
         the ``hashed_password`` column.
         """
-        db_user = self.get_user(user_id)
+        db_user = self._get_user_in_operation(user_id)
         if not db_user:
             return None
 
@@ -169,7 +170,7 @@ class UserService:
 
     def delete_user(self, user_id: int) -> bool:
         """Delete a user by ID. Returns True on success, False if not found."""
-        db_user = self.get_user(user_id)
+        db_user = self._get_user_in_operation(user_id)
         if not db_user:
             return False
 
@@ -180,41 +181,89 @@ class UserService:
     def change_user_role(self, user_id: int, role_name: str):
         """Change a user's role by replacing their current roles with the new one.
 
-        Updates both the many-to-many ``roles`` list (replaced entirely)
-        and the scalar ``role_id`` FK so both representations stay in sync.
-        Returns the updated User, or None if the user or role is not found.
+        Replaces the user's many-to-many ``roles`` list with a single-element
+        list containing the new role. Returns the updated User, or None if
+        the user or role is not found.
         """
-        db_user = self.get_user(user_id)
+        db_user = self._get_user_in_operation(user_id)
         if not db_user:
             return None
         new_role = self.db.query(Role).filter(Role.name == role_name).first()
         if not new_role:
             return None
-        # Replace the entire roles list (many-to-many) with a single-element list
         db_user.roles = [new_role]
-        # Also keep the scalar FK in sync
-        db_user.role_id = new_role.id
         self.db.commit()
         self.db.refresh(db_user)
         return db_user
+
+    def get_pending_users(self) -> List[UserSchema]:
+        """Return all PENDING users in the current Operation."""
+        op_id = require_operation_id()
+        return (
+            self.db.query(User)
+            .filter(
+                User.membership_status == MembershipStatus.PENDING,
+                User.operation_id == op_id,
+            )
+            .order_by(User.created_at.asc())
+            .all()
+        )
+
+    def approve_user(self, user_id: int) -> Optional[str] | UserSchema:
+        """Approve a PENDING user — sets membership_status, is_active, and is_verified to ACTIVE/True."""
+        user = self._get_user_in_operation(user_id)
+        if not user:
+            return "not_found"
+        if user.membership_status != MembershipStatus.PENDING:
+            return "not_pending"
+        user.membership_status = MembershipStatus.ACTIVE
+        user.is_active = True
+        user.is_verified = True
+        self.db.commit()
+        self.db.refresh(user)
+        return user
+
+    def reject_user(self, user_id: int) -> Optional[str] | UserSchema:
+        """Reject a PENDING user — sets membership_status to REJECTED."""
+        user = self._get_user_in_operation(user_id)
+        if not user:
+            return "not_found"
+        if user.membership_status != MembershipStatus.PENDING:
+            return "not_pending"
+        user.membership_status = MembershipStatus.REJECTED
+        self.db.commit()
+        self.db.refresh(user)
+        return user
+
+    def revoke_user(self, user_id: int) -> Optional[str] | UserSchema:
+        """Revoke an ACTIVE user's access."""
+        user = self._get_user_in_operation(user_id)
+        if not user:
+            return "not_found"
+        if user.membership_status != MembershipStatus.ACTIVE:
+            return "not_active"
+        user.membership_status = MembershipStatus.REVOKED
+        self.db.commit()
+        self.db.refresh(user)
+        return user
 
     def authenticate_user(self, email: str, password: str) -> Optional[UserSchema]:
         """Authenticate a user by email and plaintext password.
 
         Looks up the user by email, then verifies the provided plaintext
-        password against the stored bcrypt hash. Also checks that the
-        account is both active and verified before allowing login.
+        password against the stored bcrypt hash. Uses membership_status as
+        the single source of truth for account access — the legacy is_active
+        and is_verified flags are set in sync by approve_user but are no
+        longer the auth gate.
 
         Returns a tuple of (User | None, error_reason | None).
-        Error reasons: "invalid_credentials", "not_verified", "not_active".
+        Error reasons: "invalid_credentials", "not_active".
         """
         user = self.get_user_by_email(email)
         if not user:
             return None, "invalid_credentials"
         if not verify_password(password, user.hashed_password):
             return None, "invalid_credentials"
-        if not user.is_verified:
-            return None, "not_verified"
-        if not user.is_active:
+        if user.membership_status != MembershipStatus.ACTIVE:
             return None, "not_active"
         return user, None

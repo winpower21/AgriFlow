@@ -21,6 +21,7 @@ from typing import List, Optional
 
 from sqlalchemy.orm import Session, joinedload
 
+from ..core.operation_scope import require_operation_id
 from ..models.personnel import Personnel, WageType
 
 
@@ -80,6 +81,7 @@ class PersonnelService:
             address=address,
             photo=photo,
             salary_payment_date=salary_payment_date,
+            operation_id=require_operation_id(),
         )
         self.db.add(db_personnel)
         self.db.commit()
@@ -180,6 +182,7 @@ class PersonnelService:
             category_id=labour_cat.id,
             personnel_id=personnel_id,
             description=f"Monthly salary for {person.name}",
+            operation_id=require_operation_id(),
         )
         self.db.add(expense)
         self.db.commit()

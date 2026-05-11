@@ -9,23 +9,29 @@ Defines authentication and authorization entities for AgriFlow.
 - **User**: Authenticated accounts identified by email. The first user to
   register is automatically promoted to admin.
 - **user_roles**: Many-to-many association table linking users to roles.
-
-KNOWN INCONSISTENCY: The User model carries both a direct ``role_id`` FK column
-(single-role shortcut) *and* a many-to-many ``roles`` relationship through the
-``user_roles`` association table. Some CRUD/router code references ``user.roles``
-(the M2M list) while other code uses ``user.role_id``. Additionally, some code
-references ``user.username`` which does not exist -- the model uses ``email``
-as the login identifier.
 """
 
+import enum
 from datetime import datetime
-from typing import List
+from typing import TYPE_CHECKING, List
 
-from sqlalchemy import Boolean, Column, DateTime, ForeignKey, Integer, String, Table
+from sqlalchemy import Boolean, Column, DateTime
+from sqlalchemy import Enum as SAEnum
+from sqlalchemy import ForeignKey, Integer, String, Table
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy.sql import func
 
 from ..database import Base
+
+if TYPE_CHECKING:
+    from .operation import Operation
+
+
+class MembershipStatus(str, enum.Enum):
+    PENDING = "PENDING"
+    ACTIVE = "ACTIVE"
+    REJECTED = "REJECTED"
+    REVOKED = "REVOKED"
 
 
 # Many-to-many association table linking users to roles.
@@ -73,9 +79,6 @@ class User(Base):
     Represents an authenticated user account in AgriFlow. Users log in with
     their email and password (bcrypt-hashed). The first user to register via
     the public registration endpoint is automatically assigned the "admin" role.
-
-    NOTE: This model has a known dual-role pattern -- see module docstring for
-    details on the role_id / roles inconsistency.
     """
 
     __tablename__ = "users"
@@ -86,18 +89,28 @@ class User(Base):
     full_name: Mapped[str] = mapped_column(String, nullable=True)  # Display name, optional
     is_active: Mapped[bool] = mapped_column(Boolean, default=False)  # Account activation flag
     is_verified: Mapped[bool] = mapped_column(Boolean, default=False)  # Email verification flag
-    role_id: Mapped[int] = mapped_column(ForeignKey("roles.id"), nullable=False)  # Direct single-role FK (inconsistent with M2M below)
+    operation_id: Mapped[int] = mapped_column(
+        ForeignKey("operations.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    membership_status: Mapped[MembershipStatus] = mapped_column(
+        SAEnum(MembershipStatus, name="membership_status_enum"),
+        default=MembershipStatus.PENDING,
+        nullable=False,
+    )
     created_at: Mapped[datetime] = mapped_column(DateTime, default=func.now())  # Account creation timestamp
     updated_at: Mapped[datetime] = mapped_column(
         DateTime, default=func.now(), onupdate=func.now()
     )  # Last-modified timestamp, auto-updated
 
     # Many-to-many relationship to Role via user_roles association table.
-    # NOTE: Coexists with the direct role_id FK above. See module docstring.
     roles: Mapped[List["Role"]] = relationship(
         secondary=user_roles,
         back_populates="users"
     )
+
+    operation: Mapped["Operation"] = relationship(back_populates="users")
 
     def __repr__(self):
         return f"<User(id={self.id}, email={self.email}, full_name={self.full_name}, roles={self.roles})>"

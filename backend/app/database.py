@@ -36,7 +36,7 @@ from .config import settings
 # errors after idle periods or database restarts.
 # For production, consider tuning pool_size / max_overflow for concurrency.
 engine = create_engine(
-    settings.DATABASE_URL,
+    settings.active_database_url,
     pool_pre_ping=True,  # Verify connections before using
     echo=settings.ENVIRONMENT == "development",  # Log SQL in development
 )
@@ -76,3 +76,13 @@ def get_db():
     finally:
         # Always close the session to return the connection to the pool
         db.close()
+
+
+# Install Operation-scoping event hook. Imported lazily to avoid circular
+# import (operation_scope imports models.mixins, which is loaded later).
+def _install_scoping():
+    from .core.operation_scope import install_scoping_hook
+    install_scoping_hook()
+
+
+_install_scoping()

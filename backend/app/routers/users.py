@@ -28,12 +28,39 @@ Request / response schemas
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
+from sqlalchemy.exc import IntegrityError
 
-from ..core.dependencies import roles_required
+from ..core.dependencies import get_current_user, roles_required
+from ..core.operation_scope import unscoped
 from ..crud import UserService
+from ..crud.invite import InviteService
+from ..models.user import User as UserModel
 from ..database import get_db
-from ..schemas import RoleChange, User, UserCreate, UserUpdate
+from ..models.expense import ExpenseCategory
+from ..models.operation import Operation
+from ..models.personnel import WageType
+from ..schemas import JoinOperationRegister, NewOperationRegister, RoleChange, User, UserCreate, UserUpdate
 from ..schemas.response import ApiResponse
+
+
+def _seed_operation_defaults(db: Session, operation_id: int) -> None:
+    """Seed system-level per-operation defaults when a new Operation is created."""
+    system_categories = [
+        {"name": "Labour", "description": "Wages and labour costs", "is_system": True},
+        {"name": "Lease Cost", "description": "Plantation lease cost payments", "is_system": True},
+    ]
+    for cat_data in system_categories:
+        db.add(ExpenseCategory(operation_id=operation_id, **cat_data))
+
+    wage_types = [
+        {"name": "Wage (Daily)", "calculation_method": "DAILY"},
+        {"name": "Output (Per KG)", "calculation_method": "OUTPUT"},
+        {"name": "Salary (Monthly)", "calculation_method": "MONTHLY"},
+    ]
+    for wt_data in wage_types:
+        db.add(WageType(operation_id=operation_id, **wt_data))
+
+    db.commit()
 
 # NOTE: No router-level auth dependency — individual endpoints opt in via
 # ``dependencies=[Depends(roles_required("admin"))]``.  The /register
@@ -66,35 +93,85 @@ def get_all_users(db: Session = Depends(get_db)):
     raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No users found")
 
 
-# ---------- Public: user registration ----------
+# ---------- Public: new Operation registration ----------
 @router.post("/register", response_model=User, status_code=201)
-def create_user(user: UserCreate, db: Session = Depends(get_db)):
-    """
-    Create a new user (public — no authentication required).
+def register_new_operation(payload: NewOperationRegister, db: Session = Depends(get_db)):
+    """Create a new Operation and its founding admin user.
 
-    - **email**: Valid email address
-    - **password**: User password (will be hashed)
-    - **full_name**: Full name
-
-    **First-user auto-admin:** When the database has zero users the first
-    registrant is automatically assigned the ``admin`` role via
-    ``create_admin_user()``.  Subsequent registrations create a regular
-    (non-admin) user.
-
-    Returns 400 if the email is already taken.
+    The registrant is immediately ACTIVE with the ``admin`` role.
+    Returns 400 if the email is taken, 409 if the slug is already in use.
     """
     user_service = UserService(db)
-    # Check if user with email already exists
-    db_user = user_service.get_user_by_email(email=user.email)
-    if db_user:
+    if user_service.get_user_by_email(email=payload.email):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST, detail="Email already registered"
         )
-    # First-user auto-admin logic
-    user_count = user_service.get_user_count()
-    if user_count == 0:
-        return user_service.create_admin_user(user=user)
-    return user_service.create_user(user=user)
+    with unscoped():
+        slug_taken = db.query(Operation).filter(Operation.slug == payload.operation_slug).first()
+    if slug_taken:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Operation slug is already taken",
+        )
+    try:
+        new_op = Operation(
+            name=payload.operation_name,
+            slug=payload.operation_slug,
+            is_demo=False,
+        )
+        db.add(new_op)
+        db.flush()
+        user = user_service.create_admin_user(user=payload, operation_id=new_op.id)
+        _seed_operation_defaults(db, new_op.id)
+        return user
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Operation slug is already taken",
+        )
+
+
+# ---------- Public: join existing Operation ----------
+@router.post("/join", response_model=User, status_code=201)
+def join_operation(payload: JoinOperationRegister, db: Session = Depends(get_db)):
+    """Join an existing Operation via a single-use invite code.
+
+    Returns 400 if email is already registered.
+    Returns 404/410/409 for invalid, expired, or already-used invite codes.
+    New user starts with PENDING membership — admin must approve before access.
+    """
+    user_service = UserService(db)
+    if user_service.get_user_by_email(email=payload.email):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail="Email already registered"
+        )
+
+    # Validate invite code (unscoped — no operation context yet)
+    with unscoped():
+        invite_result = InviteService(db).redeem(payload.invite_code)
+
+    if isinstance(invite_result, str):
+        error_map = {
+            "not_found": (404, "Invite code not found"),
+            "already_used": (409, "Invite code has already been used"),
+            "revoked": (410, "Invite code has been revoked"),
+            "expired": (410, "Invite code has expired"),
+        }
+        http_status, detail = error_map.get(invite_result, (400, "Invalid invite code"))
+        raise HTTPException(status_code=http_status, detail=detail)
+
+    invite = invite_result
+    try:
+        user = user_service.create_user(user=payload, operation_id=invite.operation_id)
+        with unscoped():
+            InviteService(db).mark_used(invite, user_id=user.id)
+        return user
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail="Email already registered"
+        )
 
 
 # ---------- Admin-only: list unverified users ----------
@@ -196,3 +273,65 @@ def change_user_role(id: int, role_update: RoleChange, db: Session = Depends(get
         )
 
     return ApiResponse(data=user, message="User role updated successfully", type="success")
+
+
+# ---------- Admin-only: membership approval flow ----------
+
+@router.get(
+    "/pending",
+    response_model=ApiResponse[list[User]],
+    status_code=200,
+    dependencies=[Depends(roles_required("admin"))],
+)
+def get_pending_users(db: Session = Depends(get_db)):
+    """List all users awaiting membership approval in this Operation."""
+    users = UserService(db).get_pending_users()
+    return ApiResponse(data=users)
+
+
+@router.post(
+    "/{user_id}/approve",
+    response_model=ApiResponse[User],
+    status_code=200,
+    dependencies=[Depends(roles_required("admin"))],
+)
+def approve_user(user_id: int, db: Session = Depends(get_db)):
+    """Approve a PENDING user — grants them ACTIVE access."""
+    result = UserService(db).approve_user(user_id)
+    if result == "not_found":
+        raise HTTPException(status_code=404, detail="User not found")
+    if result == "not_pending":
+        raise HTTPException(status_code=409, detail="User is not in PENDING state")
+    return ApiResponse(data=result, message="User approved", type="success")
+
+
+@router.post(
+    "/{user_id}/reject",
+    response_model=ApiResponse[User],
+    status_code=200,
+    dependencies=[Depends(roles_required("admin"))],
+)
+def reject_user(user_id: int, db: Session = Depends(get_db)):
+    """Reject a PENDING user — permanently denies access."""
+    result = UserService(db).reject_user(user_id)
+    if result == "not_found":
+        raise HTTPException(status_code=404, detail="User not found")
+    if result == "not_pending":
+        raise HTTPException(status_code=409, detail="User is not in PENDING state")
+    return ApiResponse(data=result, message="User rejected", type="success")
+
+
+@router.post(
+    "/{user_id}/revoke",
+    response_model=ApiResponse[User],
+    status_code=200,
+    dependencies=[Depends(roles_required("admin"))],
+)
+def revoke_user(user_id: int, db: Session = Depends(get_db)):
+    """Revoke an ACTIVE user's access."""
+    result = UserService(db).revoke_user(user_id)
+    if result == "not_found":
+        raise HTTPException(status_code=404, detail="User not found")
+    if result == "not_active":
+        raise HTTPException(status_code=409, detail="User is not currently ACTIVE")
+    return ApiResponse(data=result, message="User access revoked", type="success")

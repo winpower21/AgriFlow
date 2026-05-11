@@ -18,6 +18,7 @@ from typing import List, Optional
 
 from sqlalchemy.orm import Session, joinedload
 
+from ..core.operation_scope import require_operation_id
 from ..models.location import Location
 from ..models.plantation import Plantation, PlantationLease
 from ..models.weather import Weather
@@ -76,10 +77,12 @@ class PlantationService:
         If ``lease_start`` is provided, an initial PlantationLease row is
         appended in the same transaction.
         """
+        op_id = require_operation_id()
         obj = Plantation(
             name=data.name,
             location_id=data.location_id,
             area_hectares=data.area_hectares,
+            operation_id=op_id,
         )
         self.db.add(obj)
         # Flush to obtain the auto-generated plantation ID before creating
@@ -93,6 +96,7 @@ class PlantationService:
                 start_date=data.lease_start,
                 end_date=data.lease_end,
                 cost=data.lease_cost,
+                operation_id=op_id,
             )
             self.db.add(lease)
 
@@ -127,6 +131,7 @@ class PlantationService:
                 start_date=lease_start,
                 end_date=lease_end,
                 cost=lease_cost,
+                operation_id=require_operation_id(),
             )
             self.db.add(lease)
 
@@ -174,7 +179,7 @@ class PlantationService:
 
     def create_lease_history(self, data: LeaseCreate) -> PlantationLease:
         """Append a new lease period to a plantation's history (standalone endpoint)."""
-        obj = PlantationLease(**data.model_dump())
+        obj = PlantationLease(**data.model_dump(), operation_id=require_operation_id())
         self.db.add(obj)
         self.db.commit()
         self.db.refresh(obj)
@@ -193,6 +198,7 @@ class PlantationService:
             start_date=data.start_date,
             end_date=data.end_date,
             cost=data.cost,
+            operation_id=require_operation_id(),
         )
         self.db.add(lease)
         self.db.commit()
@@ -246,6 +252,7 @@ class PlantationService:
             country=country,
             latitude=latitude,
             longitude=longitude,
+            operation_id=require_operation_id(),
         )
         self.db.add(loc)
         self.db.commit()
@@ -288,6 +295,7 @@ class PlantationService:
             raw_json=raw_json,
             is_manual=is_manual,
             fetched_at=datetime.now(timezone.utc),
+            operation_id=require_operation_id(),
         )
         self.db.add(record)
         self.db.commit()

@@ -17,12 +17,13 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy.sql import func
 
 from ..database import Base
+from .mixins import OperationScopedMixin
 
 if TYPE_CHECKING:
     from .location import Location
 
 
-class Weather(Base):
+class Weather(Base, OperationScopedMixin):
     """Append-only weather record linked to a geographic location."""
 
     __tablename__ = "weather"

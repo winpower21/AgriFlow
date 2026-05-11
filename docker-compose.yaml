@@ -6,12 +6,23 @@ services:
         environment:
             POSTGRES_USER: myuser
             POSTGRES_PASSWORD: mypassword
-            POSTGRES_DB: mydb
+            POSTGRES_DB: agriflow_postgres
         volumes:
             - postgres_data:/var/lib/postgresql/data
         ports:
             - "5432:5432"
-
+    demo-db:
+        image: postgres:17
+        container_name: agriflow_demo
+        restart: unless-stopped
+        environment:
+            POSTGRES_USER: myuser
+            POSTGRES_PASSWORD: mypassword
+            POSTGRES_DB: agriflow_demo
+        volumes:
+            - postgres_demo_data:/var/lib/postgresql/data
+        ports:
+            - "5431:5432"
     backend:
         build: ./backend
         env_file:
@@ -23,3 +34,4 @@ services:
 
 volumes:
     postgres_data:
+    postgres_demo_data:

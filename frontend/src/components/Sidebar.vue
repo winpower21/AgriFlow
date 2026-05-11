@@ -191,7 +191,7 @@ const mobileSidebarItems = computed(() => navItems.value.slice(4));
 /* ---- Desktop Sidebar ---- */
 .agri-sidebar {
     position: fixed;
-    top: 12px;
+    top: calc(var(--demo-banner-height, 0px) + 12px);
     left: 12px;
     bottom: 12px;
     width: var(--sidebar-collapsed);
@@ -395,7 +395,7 @@ const mobileSidebarItems = computed(() => navItems.value.slice(4));
 
 .mobile-sidebar {
     position: fixed;
-    top: 10px;
+    top: calc(var(--demo-banner-height, 0px) + 10px);
     right: 0;
     width: 70vw;
     height: calc(100vh - 20px);

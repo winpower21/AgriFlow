@@ -180,7 +180,7 @@ onUnmounted(() => window.removeEventListener("scroll", onScroll));
 <style scoped>
 .agri-navbar {
     position: fixed;
-    top: 0;
+    top: var(--demo-banner-height, 0px);
     left: 0;
     right: 0;
     height: var(--navbar-height);

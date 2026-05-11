@@ -11,6 +11,7 @@ from ..crud.expense import ExpenseService
 from ..crud.consumable import ConsumableService
 from ..schemas.expense import ExpenseCreate
 from ..schemas.consumable import ConsumablePurchaseCreate
+from ..core.operation_scope import require_operation_id
 
 
 class ApprovalService:
@@ -42,6 +43,7 @@ class ApprovalService:
             requested_by_id=user_id,
             payload=json.dumps(items, default=lambda o: str(o) if isinstance(o, decimal.Decimal) else None),
             notes=data.notes,
+            operation_id=require_operation_id(),
         )
         self.db.add(obj)
         self.db.commit()

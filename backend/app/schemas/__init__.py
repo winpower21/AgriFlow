@@ -43,7 +43,7 @@ from .transformation import (
     TransformationTypeUpdate,
 )
 from .token import Token, TokenData, TokenWithUser
-from .user import RoleChange, User, UserCreate, UserInDB, UserUpdate
+from .user import DemoRegister, JoinOperationRegister, NewOperationRegister, RoleChange, User, UserCreate, UserInDB, UserUpdate
 from .weather import WeatherSchema
 from .response import ApiResponse, success_response
 
